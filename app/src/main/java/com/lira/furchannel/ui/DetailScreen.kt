@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -432,7 +433,16 @@ private fun TodayCard(t: TodayItem) {
         }
         if (t.likes > 0) {
             Spacer(Modifier.height(6.dp))
-            Text("♥ ${t.likes}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Favorite,
+                    contentDescription = "击爪",
+                    modifier = Modifier.size(11.dp),
+                    tint = MaterialTheme.colorScheme.outline,
+                )
+                Spacer(Modifier.width(3.dp))
+                Text("${t.likes}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -508,7 +509,14 @@ private fun ExploreCard(p: TodayPost, onClick: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                     if (p.likes > 0) {
-                        Text("🐾 ${p.likes}", fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
+                        Icon(
+                            Icons.Filled.Pets,
+                            contentDescription = "击爪",
+                            modifier = Modifier.size(11.dp),
+                            tint = MaterialTheme.colorScheme.outline,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text("${p.likes}", fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
                     }
                 }
             }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -250,8 +251,15 @@ private fun FeedTile(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit)
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    Icon(
+                        Icons.Filled.Pets,
+                        contentDescription = "击爪",
+                        modifier = Modifier.size(11.dp),
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                    Spacer(Modifier.width(2.dp))
                     Text(
-                        "🐾 ${post.likes}",
+                        "${post.likes}",
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.outline,
                     )
