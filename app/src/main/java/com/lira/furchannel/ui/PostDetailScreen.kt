@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.lira.furchannel.data.FurApi
@@ -38,7 +37,6 @@ fun PostDetailScreen(
     onBack: () -> Unit,
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost, Rect?) -> Unit,
-    maxImageHeight: Dp = 440.dp,
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
@@ -100,32 +98,20 @@ fun PostDetailScreen(
 
             live.images.forEachIndexed { i, url ->
                 item("img-$i") {
-                    // 宽屏上不能让一张图占满整列高度：宽高都设上限，居中留边
-                    BoxWithConstraints(
-                        Modifier
+                    // 按真实比例整幅展示：宽屏列宽已限死，竖图就往下滚，
+                    // 不再靠「封顶高度 + Fit」把两侧填成灰边
+                    AsyncImage(
+                        model = url,
+                        contentDescription = null,
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        val ratio = if (live.images.size == 1) {
-                            live.aspect.coerceIn(0.6f, 1.8f)
-                        } else 1f
-                        val boxH = (maxWidth / ratio).coerceAtMost(maxImageHeight)
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(boxH)
-                                .clip(MaterialTheme.shapes.medium)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AsyncImage(
-                                model = url,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Fit,
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .aspectRatio(
+                                if (live.images.size == 1) live.aspect.coerceIn(0.6f, 1.8f) else 1f
                             )
-                        }
-                    }
+                            .clip(MaterialTheme.shapes.medium),
+                        contentScale = ContentScale.Fit,
+                    )
                 }
             }
 

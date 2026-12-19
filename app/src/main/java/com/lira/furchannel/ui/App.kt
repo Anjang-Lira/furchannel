@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,11 +114,22 @@ fun AppRoot(
         stack.add(Overlay.Post(p, origin))
     }
 
+    // 关闭要先播完「收回卡片 / 滑出右栏」再真正出栈，所以多一个 closing 标记
+    var closingTop by remember { mutableStateOf(false) }
+    val croppedWide = LocalConfiguration.current.screenWidthDp >= 720
+
     fun popOverlay() {
         if (showLogin) {
             showLogin = false
-        } else if (stack.isNotEmpty()) {
+            return
+        }
+        if (stack.isEmpty() || closingTop) return
+        // 覆盖层套覆盖层（详情里再点进主页）时直接出栈，
+        // 只有退到最外层才播「滑出去 / 缩回卡片」的动画
+        if (stack.size > 1) {
             stack.removeAt(stack.lastIndex)
+        } else {
+            closingTop = true
         }
     }
 
@@ -168,7 +180,7 @@ fun AppRoot(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // 宽度分档：手机竖屏 / 横向手机 < 720dp，平板、桌面模式、折叠屏展开 >= 720dp
-        val wide = maxWidth >= 720.dp
+        val wide = croppedWide
         val top = stack.lastOrNull()
 
         /* ---------- 四页内容 ---------- */
@@ -224,7 +236,6 @@ fun AppRoot(
                     api = api,
                     vdp = vdp,
                     post = shown.post,
-                    maxImageHeight = if (wide) 520.dp else 420.dp,
                     onBack = { popOverlay() },
                     onOpenProfile = { u ->
                         stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
@@ -305,14 +316,11 @@ fun AppRoot(
             },
         ) { padding ->
             if (wide) {
-                // 列表列宽：无详情时铺到 720dp 居中浏览；详情打开后收窄到侧栏宽度，
-                // 收窄是动画的，所以能看到列表被"推开"而不是瞬间跳变。
+                // 没有选中项时列表居中铺到阅读宽度；选中后列表收成左栏、详情占满右侧。
+                val listWide = (maxWidth - 88.dp).coerceIn(0.dp, 760.dp)
+                val listNarrow = (maxWidth * 0.34f).coerceIn(360.dp, 520.dp)
                 val listWidth by animateDpAsState(
-                    targetValue = if (top == null) {
-                        (maxWidth - 88.dp).coerceIn(0.dp, 760.dp)
-                    } else {
-                        (maxWidth * 0.38f).coerceIn(360.dp, 560.dp)
-                    },
+                    targetValue = if (top == null) listWide else listNarrow,
                     animationSpec = tween(320, easing = FastOutSlowInEasing),
                     label = "listWidth",
                 )
@@ -351,34 +359,36 @@ fun AppRoot(
 
                     VerticalDivider()
 
-                    // 列表列
-                    Box(
-                        Modifier
-                            .width(listWidth)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        Box(Modifier.fillMaxSize()) { tabs() }
-                    }
-
-                    if (top != null) {
-                        VerticalDivider()
-                        // 详情列：整体从右侧滑入（整列位移，不是淡入）
+                    if (top == null) {
+                        // 单栏浏览：整体居中，两侧留白对称
                         Box(
                             Modifier.weight(1f).fillMaxHeight(),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            Box(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
-                                AnimatedContent(
-                                    targetState = top,
-                                    transitionSpec = {
-                                        slideInHorizontally(
-                                            animationSpec = tween(320, easing = FastOutSlowInEasing),
-                                            initialOffsetX = { it },
-                                        ) + fadeIn(tween(180)) togetherWith fadeOut(tween(100))
-                                    },
-                                    label = "pane",
-                                ) { shown -> pane(shown) }
+                            Box(Modifier.width(listWidth).fillMaxHeight()) { tabs() }
+                        }
+                    } else {
+                        // List-Detail：左栏固定宽度贴左，右栏吃掉剩余宽度
+                        Box(Modifier.width(listWidth).fillMaxHeight()) { tabs() }
+                        VerticalDivider()
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            PaneSlide(
+                                key = top,
+                                visible = !closingTop,
+                                onHidden = {
+                                    if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+                                    closingTop = false
+                                },
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .widthIn(max = 780.dp)
+                                        .fillMaxHeight(),
+                                ) { pane(top) }
                             }
                         }
                     }
@@ -421,12 +431,16 @@ fun AppRoot(
                     },
                     label = "overlay",
                 ) { shown ->
-                    // 详情从被点的那张卡片的位置长出来
-                    if (shown is Overlay.Post) {
-                        ContainerTransform(shown.post.id, shown.origin) { pane(shown) }
-                    } else {
-                        pane(shown)
-                    }
+                    // 详情从被点的那张卡片的位置长出来，返回时原路缩回去
+                    ContainerTransform(
+                        key = shown,
+                        origin = (shown as? Overlay.Post)?.origin,
+                        visible = !closingTop,
+                        onHidden = {
+                            if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+                            closingTop = false
+                        },
+                    ) { pane(shown) }
                 }
             }
         }
@@ -618,20 +632,61 @@ internal fun postTitle(p: TodayPost): String {
  * 「从哪来到哪去」：详情页从被点的那张卡片的位置长出来。
  * origin 是卡片中心的窗口相对坐标，作为缩放原点，所以视觉上是卡片展开成整页。
  */
+/** 宽屏右栏：从右侧整列滑入，返回时滑出去再出栈 */
+@Composable
+private fun PaneSlide(
+    key: Any,
+    visible: Boolean,
+    onHidden: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val anim = remember(key) { Animatable(if (visible) 0f else 1f) }
+    LaunchedEffect(key, visible) {
+        if (visible) {
+            anim.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+        } else {
+            anim.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+            onHidden()
+        }
+    }
+    val p = anim.value
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = (1f - p) * w
+                    alpha = 0.35f + 0.65f * p
+                },
+        ) { content() }
+    }
+}
+
 @Composable
 private fun ContainerTransform(
     key: Any,
     origin: Offset?,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     // 真位移：从卡片中心出发，一路移动到屏幕中心并放大到整页，
-    // 不是原地缩放 —— 所以能看出「从这张卡长出来的」。
+    // 返回时完全反向走一遍 —— 从哪来，回哪去。
     val anim = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) {
-        anim.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.92f, stiffness = 380f),
-        )
+    LaunchedEffect(key, visible) {
+        if (visible) {
+            anim.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = 380f),
+            )
+        } else {
+            anim.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            )
+            onHidden()
+        }
     }
     val p = anim.value
     BoxWithConstraints(Modifier.fillMaxSize()) {
