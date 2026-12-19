@@ -32,6 +32,10 @@ import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayItem
 import com.lira.furchannel.data.TodayPost
 import com.lira.furchannel.data.Vdp
+import com.lira.furchannel.data.WebFeed
+import com.lira.furchannel.data.toPost
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -48,6 +52,8 @@ fun TodayScreen(
     onRandom: () -> Unit = {},
     /** 发帖扩展开着才给：null 表示不显示入口 */
     onCompose: (() -> Unit)? = null,
+    /** 第二个数据源：网页版首屏。null 表示还没准备好 */
+    webFeed: WebFeed? = null,
     /** 外部要求刷新（比如刚发完一条），值一变就重拉 */
     refreshKey: Int = 0,
 ) {
@@ -62,33 +68,79 @@ fun TodayScreen(
     var loadedOnce by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    suspend fun load(isRefresh: Boolean) {
+    var webOnly by remember { mutableIntStateOf(0) }
+
+    suspend fun load(isRefresh: Boolean) = coroutineScope {
         if (isRefresh) refreshing = true else loading = true
         error = null
         refreshError = null
+
+        // 两个源并行：接口给结构与详情，网页版给真实首屏顺序与它独有的新帖
+        val webJob = webFeed?.let { wf ->
+            async { runCatching { wf.cards(18) }.getOrNull() }
+        }
+
         // 刷新带时间戳，确保真的打到服务器而不是缓存
         val publicFeed = runCatching {
             api.todayFeed(30, bust = if (isRefresh) System.currentTimeMillis() else 0L)
         }
+
         val proxyTopics = if (vdp?.configured == true) {
             runCatching { vdp.feed(null, 30).first }.getOrNull()
                 ?.associate { it.id to it.topics }
                 .orEmpty()
         } else emptyMap()
 
+        val webCards = webJob?.await()
+        val webPosts = webCards?.map { it.toPost() }.orEmpty()
+
         publicFeed
             .onSuccess { list ->
                 offline = api.servedFromCache
-                posts = list.map { p ->
+                val apiPosts = list.map { p ->
                     val t = proxyTopics[p.id]
                     if (t.isNullOrEmpty()) p else p.copy(topics = t)
                 }
+                val apiIds = apiPosts.map { it.id }.toSet()
+                val webIds = webPosts.map { it.id }.toSet()
+                val byId = apiPosts.associateBy { it.id }
+                // 网页顺序优先；同一个帖子有接口版本就用接口版本（头像、比例、话题都全）
+                val ordered = webPosts.map { w -> byId[w.id] ?: w } +
+                    apiPosts.filter { it.id !in webIds }
+                webOnly = ordered.count { it.id !in apiIds }
+                posts = ordered
                 loadedOnce = true
             }
             .onFailure {
                 val msg = it.message ?: "加载失败，检查网络"
-                if (posts.isEmpty()) error = msg else refreshError = msg
+                if (webPosts.isNotEmpty()) {
+                    // 接口挂了但有网页源：先让人看到内容，别整页报错
+                    posts = webPosts
+                    webOnly = webPosts.size
+                    loadedOnce = true
+                    refreshError = "接口失败（$msg），当前显示网页版首屏"
+                } else if (posts.isEmpty()) {
+                    error = msg
+                } else {
+                    refreshError = msg
+                }
             }
+
+        // 网页独有的帖子没有头像，按用户名回查一次（最多 6 条，失败就算了）
+        if (publicFeed.isSuccess) {
+            val needAvatar = posts.filter { p -> p.user.avatar.isNullOrBlank() && p.user.username.isNotBlank() }
+            if (needAvatar.isNotEmpty()) {
+                launch {
+                    val fixed = needAvatar.take(6).mapNotNull { p ->
+                        runCatching { api.user(p.user.username) }.getOrNull()?.let { prof ->
+                            p.copy(user = prof.copy(nickname = prof.nickname.ifBlank { p.user.nickname }))
+                        }
+                    }.associateBy { it.id }
+                    if (fixed.isNotEmpty()) posts = posts.map { fixed[it.id] ?: it }
+                }
+            }
+        }
+
         if (publicFeed.isSuccess) refreshedAt = System.currentTimeMillis()
         loading = false
         refreshing = false
@@ -106,9 +158,12 @@ fun TodayScreen(
                 Text("今天", style = MaterialTheme.typography.headlineMedium)
                 if (refreshedAt > 0L && !refreshing) {
                     Text(
-                        "更新于 " + android.text.format.DateFormat.format("HH:mm:ss", refreshedAt),
+                        "更新于 " + android.text.format.DateFormat.format("HH:mm:ss", refreshedAt) +
+                            if (webOnly > 0) " · 网页源补 $webOnly 条" else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

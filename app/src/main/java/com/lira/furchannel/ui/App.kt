@@ -103,7 +103,14 @@ fun AppRoot(
 
     // 网页兜底：API 没有的字段，用登录态下的网页本身去读（只读、不点不填）
     val probe = remember { WebProbe(ctx) }
-    DisposableEffect(Unit) { onDispose { probe.destroy() } }
+    // 第二个数据源宿主：网页版今天的隐藏渲染器
+    val webFeed = remember { com.lira.furchannel.data.WebFeed(ctx) }
+    DisposableEffect(Unit) {
+        onDispose {
+            probe.destroy()
+            webFeed.destroy()
+        }
+    }
     LaunchedEffect(loggedIn) { probe.setToken(api.token) }
 
     val openWeb: (String) -> Unit = { url ->
@@ -208,6 +215,7 @@ fun AppRoot(
                     onOpenPost = openPost,
                     onRandom = { stack.add(Overlay.Random) },
                     onCompose = openCompose,
+                    webFeed = webFeed,
                     refreshKey = feedVersion,
                 )
 
@@ -506,6 +514,14 @@ fun AppRoot(
                     onCancel = { showLogin = false },
                 )
             }
+        }
+
+        // 第二个隐藏宿主：网页版今天的渲染器（不进可视树，1dp 且裁剪）
+        Box(Modifier.size(1.dp).clipToBounds().graphicsLayer { alpha = 0f }) {
+            AndroidView(
+                factory = { webFeed.create() },
+                modifier = Modifier.size(1.dp),
+            )
         }
 
         // 不可见的网页读取宿主：1dp、整层 alpha=0 且裁剪。
