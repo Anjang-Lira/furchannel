@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
+import com.lira.furchannel.data.Vdp
 import com.lira.furchannel.ui.AppRoot
 import com.lira.furchannel.ui.FurCardTheme
 
@@ -42,9 +43,11 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val api = remember { FurApi(ctx) }
                     val favs = remember { FavoriteStore(ctx) }
+                    val vdp = remember { Vdp(ctx) }
                     AppRoot(
                         api = api,
                         favs = favs,
+                        vdp = vdp,
                         dynamicColor = dynamicColor,
                         onToggleDynamic = { on ->
                             dynamicColor = on

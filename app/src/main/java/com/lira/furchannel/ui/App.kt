@@ -32,6 +32,7 @@ import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
+import com.lira.furchannel.data.Vdp
 
 private data class TabItem(val label: String, val icon: ImageVector)
 
@@ -48,6 +49,7 @@ private val TABS = listOf(
 fun AppRoot(
     api: FurApi,
     favs: FavoriteStore,
+    vdp: Vdp? = null,
     dynamicColor: Boolean = true,
     onToggleDynamic: (Boolean) -> Unit = {},
     deepLink: android.net.Uri? = null,
@@ -152,12 +154,14 @@ fun AppRoot(
                     when (tab) {
                         0 -> TodayScreen(
                             api = api,
+                            vdp = vdp,
                             columns = columns,
                             onOpenProfile = openProfile,
                             onOpenPost = { post = it },
                         )
 
                         1 -> GatheringScreen(
+                            vdp = vdp,
                             loggedIn = loggedIn,
                             onLogin = { showLogin = true },
                             onOpenWeb = openWeb,
@@ -171,6 +175,7 @@ fun AppRoot(
 
                         3 -> ExploreScreen(
                             api = api,
+                            vdp = vdp,
                             columns = columns,
                             onOpenProfile = openProfile,
                             onOpenPost = { post = it },
@@ -178,6 +183,7 @@ fun AppRoot(
 
                         else -> MineScreen(
                             api = api,
+                            vdp = vdp,
                             loggedIn = loggedIn,
                             favCount = favs.count(),
                             dynamicColor = dynamicColor,
@@ -199,6 +205,7 @@ fun AppRoot(
         BackHandler { post = null }
         PostDetailScreen(
             api = api,
+            vdp = vdp,
             post = p,
             onBack = { post = null },
             onOpenProfile = { u -> post = null; openProfile(u) },

@@ -12,8 +12,14 @@ android {
         applicationId = "com.lira.furchannel"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5.0-early"
+        versionCode = 6
+        versionName = "0.6.0-early"
+
+        // 开放平台凭据：CI 用 Repository secret 注入，绝不写进仓库
+        val vdpId = System.getenv("VDP_APP_ID") ?: ""
+        val vdpSecret = System.getenv("VDP_APP_SECRET") ?: ""
+        buildConfigField("String", "VDP_APP_ID", "\"$vdpId\"")
+        buildConfigField("String", "VDP_APP_SECRET", "\"$vdpSecret\"")
     }
 
     buildTypes {
@@ -31,6 +37,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

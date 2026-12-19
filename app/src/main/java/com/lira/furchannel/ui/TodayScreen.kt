@@ -26,6 +26,7 @@ import coil.compose.AsyncImage
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
+import com.lira.furchannel.data.Vdp
 import kotlinx.coroutines.launch
 
 /**
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TodayScreen(
     api: FurApi,
+    vdp: Vdp? = null,
     columns: Int = 1,
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost) -> Unit,
@@ -50,8 +52,23 @@ fun TodayScreen(
     suspend fun load(isRefresh: Boolean) {
         if (isRefresh) refreshing = true else loading = true
         error = null
-        runCatching { api.todayFeed(30) }
-            .onSuccess { posts = it; loadedOnce = true }
+        // 图片地址只有匿名接口给（开放平台「图片返回」能力审核中），
+        // 话题圈只有开放平台给，所以两边都拉、按 today_id 合并。
+        val publicFeed = runCatching { api.todayFeed(30) }
+        val proxyTopics = if (vdp?.configured == true) {
+            runCatching { vdp.feed(null, 30).first }.getOrNull()
+                ?.associate { it.id to it.topics }
+                .orEmpty()
+        } else emptyMap()
+
+        publicFeed
+            .onSuccess { list ->
+                posts = list.map { p ->
+                    val t = proxyTopics[p.id]
+                    if (t.isNullOrEmpty()) p else p.copy(topics = t)
+                }
+                loadedOnce = true
+            }
             .onFailure { error = it.message ?: "加载失败，检查网络" }
         loading = false
         refreshing = false

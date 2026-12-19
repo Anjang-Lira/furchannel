@@ -36,6 +36,8 @@ import coil.compose.AsyncImage
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
+import com.lira.furchannel.data.Topic
+import com.lira.furchannel.data.Vdp
 
 /**
  * 帖子详情页，对齐官方形态：
@@ -45,6 +47,7 @@ import com.lira.furchannel.data.TodayPost
 @Composable
 fun PostDetailScreen(
     api: FurApi,
+    vdp: Vdp? = null,
     post: TodayPost,
     onBack: () -> Unit,
     onOpenProfile: (Profile) -> Unit,
@@ -54,10 +57,19 @@ fun PostDetailScreen(
     var reco by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var menuOpen by remember { mutableStateOf(false) }
     var fullImage by remember { mutableStateOf<String?>(null) }
+    var topics by remember(post.id) { mutableStateOf(post.topics) }
 
     LaunchedEffect(post.id) {
         runCatching { api.exploreFeed(20) }
             .onSuccess { list -> reco = list.filter { it.id != post.id }.take(12) }
+        // 话题圈只有开放平台给
+        if (vdp?.configured == true && topics.isEmpty()) {
+            runCatching { vdp.todayDetail(post.id) }
+                .onSuccess { (one, _) ->
+                    val t = one?.topics.orEmpty()
+                    if (t.isNotEmpty()) topics = t
+                }
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -138,6 +150,7 @@ fun PostDetailScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    TopicRow(topics)
                 }
             }
 
@@ -276,6 +289,33 @@ fun PostDetailScreen(
                     contentDescription = null,
                     modifier = Modifier.fillMaxWidth(),
                     contentScale = ContentScale.Fit,
+                )
+            }
+        }
+    }
+}
+
+/** 官方详情页的「@绘画 3个话题圈」，这里按话题逐个列出 */
+@Composable
+private fun TopicRow(topics: List<Topic>) {
+    if (topics.isEmpty()) return
+    Spacer(Modifier.height(12.dp))
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        topics.take(4).forEach { t ->
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    if (t.count > 0) "#${t.name} ${t.count}" else "#${t.name}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                 )
             }
         }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
@@ -32,6 +33,8 @@ import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayItem
+import com.lira.furchannel.data.Vdp
+import kotlinx.coroutines.launch
 
 @Composable
 fun FavoritesScreen(favs: FavoriteStore, version: Int, onOpen: (Profile) -> Unit) {
@@ -72,6 +75,7 @@ private val TABS = listOf("功能", "我的主页", "时间线")
 @Composable
 fun MineScreen(
     api: FurApi,
+    vdp: Vdp? = null,
     loggedIn: Boolean,
     favCount: Int,
     dynamicColor: Boolean = true,
@@ -85,6 +89,7 @@ fun MineScreen(
     var me by remember { mutableStateOf<Profile?>(null) }
     var meError by remember { mutableStateOf<String?>(null) }
     var loadingMe by remember { mutableStateOf(false) }
+    var showVdp by remember { mutableStateOf(false) }
 
     LaunchedEffect(loggedIn) {
         if (!loggedIn) { me = null; return@LaunchedEffect }
@@ -270,6 +275,43 @@ private fun FunctionTab(
 
         item {
             Spacer(Modifier.height(20.dp))
+            SectionLabel("开放平台")
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { showVdp = true },
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.Key,
+                        null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("开放平台接入", fontSize = 13.5.sp)
+                        Text(
+                            when {
+                                vdp?.configured != true -> "未配置 · 点此填入 App ID 与 App Secret"
+                                vdp.usingBuiltIn -> "已接入（内置密钥）· 聚会 / 热门 / 物种"
+                                else -> "已接入 · ${vdp.appId}"
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.outline)
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(20.dp))
             SectionLabel("关于")
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -277,7 +319,7 @@ private fun FunctionTab(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("兽名片 v0.5.0 早期预览", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("兽名片 v0.6.0 早期预览", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "非官方第三方客户端，只读公开数据，用于个人浏览。\n" +
@@ -325,6 +367,10 @@ private fun FunctionTab(
                 }
             }
         }
+    }
+
+    if (showVdp && vdp != null) {
+        VdpDialog(vdp) { showVdp = false }
     }
 }
 
@@ -605,4 +651,86 @@ private fun FlowChips(list: List<String>) {
             }
         }
     }
+}
+
+
+/** 开放平台凭据设置：App ID + App Secret，保存后立刻换一次令牌验证 */
+@Composable
+private fun VdpDialog(vdp: Vdp, onDismiss: () -> Unit) {
+    var id by remember { mutableStateOf(vdp.appId) }
+    var secret by remember { mutableStateOf(if (vdp.usingBuiltIn) "" else vdp.secret) }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var ok by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("开放平台接入", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                Text(
+                    "在 developer.vds.pub 的「应用与密钥」里复制 App ID 和 App Secret。"
+                        + "密钥只存在这台设备上，不会写进代码或上传。",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = id,
+                    onValueChange = { id = it },
+                    label = { Text("App ID", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = secret,
+                    onValueChange = { secret = it },
+                    label = { Text("App Secret", fontSize = 12.sp) },
+                    placeholder = { Text("留空则沿用内置密钥", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                result?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        it,
+                        fontSize = 12.sp,
+                        color = if (ok) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    result = null
+                    vdp.appId = id.trim()
+                    if (secret.isNotBlank()) vdp.secret = secret.trim()
+                    scope.launch {
+                        runCatching { vdp.rawToken(force = true) }
+                            .onSuccess {
+                                ok = true
+                                result = "接入成功，正在使用开放平台数据"
+                            }
+                            .onFailure {
+                                ok = false
+                                result = it.message ?: "接入失败"
+                            }
+                        busy = false
+                    }
+                },
+            ) { Text(if (busy) "验证中…" else "保存并验证", fontSize = 13.sp) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("关闭", fontSize = 13.sp) }
+        },
+    )
 }

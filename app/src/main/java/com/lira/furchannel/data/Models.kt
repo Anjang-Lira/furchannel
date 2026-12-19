@@ -71,6 +71,9 @@ data class TodayItem(
     val likes: Int,
 )
 
+/** 话题圈（官方详情页的「@绘画 3个话题圈」） */
+data class Topic(val name: String, val count: Int)
+
 /** 全局「今天」流的一条动态 */
 data class TodayPost(
     val id: String,
@@ -83,6 +86,8 @@ data class TodayPost(
     val date: String?,
     /** 首图宽高比，用于瀑布流排布；接口没给就退回 1:1 */
     val aspect: Float = 1f,
+    /** 只从开放平台拿到，匿名接口没有 */
+    val topics: List<Topic> = emptyList(),
 )
 
 object Parser {
@@ -223,7 +228,69 @@ object Parser {
                     ?: metrics?.get("view_count").int() ?: 0,
                 date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
                 aspect = ratio.coerceIn(0.55f, 1.8f),
+                topics = parseTopics(o["links"].obj()),
             )
         }
+    }
+
+    /** links.topics[] → 话题圈 */
+    private fun parseTopics(links: JsonObject?): List<Topic> =
+        links?.get("topics").arr().mapNotNull { it.obj() }.mapNotNull { t ->
+            val name = t["name"].str() ?: t["slug"].str() ?: return@mapNotNull null
+            Topic(name, t["today_count"].int())
+        }
+
+    private fun aspectOf(o: JsonObject): Float {
+        val firstImg = o["images"].arr().firstOrNull()?.obj()
+            ?: o["image"].obj()
+        val ratio = firstImg?.get("aspect_ratio").str()?.toFloatOrNull()
+            ?: run {
+                val w = firstImg?.get("width").int() ?: 0
+                val h = firstImg?.get("height").int() ?: 0
+                if (w > 0 && h > 0) w.toFloat() / h else null
+            }
+            ?: 1f
+        return ratio.coerceIn(0.55f, 1.8f)
+    }
+
+    /** 开放平台的单条 Today / feed 条目（图片地址需要「图片返回」能力，未获批时为空） */
+    fun proxyPostsOne(o: JsonObject): TodayPost? {
+        val id = (o["today_id"] ?: o["id"])?.str() ?: return null
+        val author = o["author"].obj() ?: o["user"].obj()
+        val metrics = o["metrics"].obj()
+        return TodayPost(
+            id = id,
+            text = o["caption"].str() ?: "",
+            images = o["images"].arr().mapNotNull { img ->
+                img.obj()?.let { it["url"].str() ?: it["src"].str() }
+            },
+            user = author?.let { profile(it) } ?: Profile(),
+            likes = o["paw_count"].int().takeIf { it > 0 } ?: metrics?.get("paw_count").int() ?: 0,
+            comments = o["comment_count"].int().takeIf { it > 0 }
+                ?: metrics?.get("comment_count").int() ?: 0,
+            views = o["view_count"].int().takeIf { it > 0 }
+                ?: metrics?.get("view_count").int() ?: 0,
+            date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
+            aspect = aspectOf(o),
+            topics = parseTopics(o["links"].obj()),
+        )
+    }
+
+    /** 开放平台 Today 列表（feed_items / explore_items / todays） */
+    fun proxyPosts(data: JsonObject): List<TodayPost> {
+        val raw = data["feed_items"].arr()
+            .ifEmpty { data["explore_items"].arr() }
+            .ifEmpty { data["todays"].arr() }
+        return raw.mapNotNull { it.obj() }.mapNotNull { proxyPostsOne(it) }
+    }
+
+    /** 开放平台搜索返回的 users[] */
+    fun proxySearch(root: JsonObject): Pair<List<Profile>, String?> {
+        val users = root["users"].arr()
+            .ifEmpty { (root["data"].obj() ?: root)["users"].arr() }
+            .mapNotNull { it.obj() }.map { profile(it) }
+        val cursor = root["next_cursor"].str()
+            ?: (root["data"].obj() ?: root)["next_cursor"].str()
+        return users to cursor
     }
 }

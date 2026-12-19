@@ -52,6 +52,9 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build debug APK
+        env:
+          VDP_APP_ID: ${{ secrets.VDP_APP_ID }}
+          VDP_APP_SECRET: ${{ secrets.VDP_APP_SECRET }}
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
