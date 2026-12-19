@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1A1712</color>
+    <!-- Google Blue 700：和 Google 自家应用图标同一个色阶 -->
+    <color name="ic_launcher_background">#0B57D0</color>
 </resources>

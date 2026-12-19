@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用图标前景：Material 官方 pets 图标路径，纯白、单色、无描边。
+  24 的视口放大到 56dp，居中放在 108 的安全区里 —— 就是 Google 自家图标那种
+  「纯色底 + 一个克制符号」的做法，不带任何品牌预制件。
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -6,28 +11,26 @@
     android:viewportHeight="108">
 
     <group
-        android:scaleX="0.84"
-        android:scaleY="0.84"
-        android:pivotX="54"
-        android:pivotY="54">
+        android:scaleX="2.3333"
+        android:scaleY="2.3333"
+        android:translateX="26"
+        android:translateY="26">
 
-        <!-- 天线 -->
         <path
-            android:pathData="M39,45 L27,26"
-            android:strokeColor="#F2C14E"
-            android:strokeWidth="5"
-            android:strokeLineCap="round" />
+            android:fillColor="#FFFFFF"
+            android:pathData="M4.5,9.5m-2.5,0a2.5,2.5 0 1,1 5,0a2.5,2.5 0 1,1 -5,0" />
         <path
-            android:pathData="M69,45 L81,26"
-            android:strokeColor="#F2C14E"
-            android:strokeWidth="5"
-            android:strokeLineCap="round" />
-
-        <!-- 电视主体 + 兽耳负形（evenOdd 镂空，monochrome 图层同样成立） -->
+            android:fillColor="#FFFFFF"
+            android:pathData="M9,5.5m-2.5,0a2.5,2.5 0 1,1 5,0a2.5,2.5 0 1,1 -5,0" />
         <path
-            android:fillColor="#F2C14E"
-            android:fillType="evenOdd"
-            android:pathData="M34,45 h40 a11,11 0 0 1 11,11 v13 a11,11 0 0 1 -11,11 h-40 a11,11 0 0 1 -11,-11 v-13 a11,11 0 0 1 11,-11 z M40,56 L54,72 L68,56 L59,51 L54,60 L49,51 Z" />
+            android:fillColor="#FFFFFF"
+            android:pathData="M15,5.5m-2.5,0a2.5,2.5 0 1,1 5,0a2.5,2.5 0 1,1 -5,0" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M19.5,9.5m-2.5,0a2.5,2.5 0 1,1 5,0a2.5,2.5 0 1,1 -5,0" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M17.34,14.86c-0.87,-1.02 -1.6,-1.89 -2.48,-2.91c-0.46,-0.54 -1.05,-1.08 -1.75,-1.32c-0.11,-0.04 -0.22,-0.07 -0.33,-0.09c-0.25,-0.04 -0.52,-0.04 -0.78,-0.04s-0.53,0 -0.79,0.05c-0.11,0.02 -0.22,0.05 -0.33,0.09c-0.7,0.24 -1.28,0.78 -1.75,1.32c-0.87,1.02 -1.6,1.89 -2.48,2.91c-1.31,1.31 -2.92,2.76 -2.62,4.79c0.29,1.02 1.02,2.03 2.33,2.32c0.73,0.15 3.06,-0.44 5.54,-0.44h0.18c2.48,0 4.81,0.58 5.54,0.44c1.31,-0.29 2.04,-1.31 2.33,-2.32c0.31,-2.03 -1.3,-3.48 -2.61,-4.79z" />
 
     </group>
 
