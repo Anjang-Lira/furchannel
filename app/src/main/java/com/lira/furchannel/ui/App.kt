@@ -1,18 +1,19 @@
 package com.lira.furchannel.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,14 +31,15 @@ import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
-import kotlinx.coroutines.delay
 
 private data class TabItem(val label: String, val icon: ImageVector)
 
+/** 与官方 v1.2.3 底部导航一致：首页 / 聚会 / 地图 / 探索 / 我的 */
 private val TABS = listOf(
-    TabItem("今天", Icons.Filled.Today),
-    TabItem("搜索", Icons.Filled.Search),
-    TabItem("收藏", Icons.Filled.Bookmark),
+    TabItem("首页", Icons.Filled.Tv),
+    TabItem("聚会", Icons.Filled.Groups),
+    TabItem("地图", Icons.Filled.Map),
+    TabItem("探索", Icons.Filled.Search),
     TabItem("我的", Icons.Filled.Person),
 )
 
@@ -49,17 +52,22 @@ fun AppRoot(
     deepLink: android.net.Uri? = null,
     onDeepLinkHandled: () -> Unit = {},
 ) {
-
+    val ctx = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var profileKey by remember { mutableStateOf("") }
     var post by remember { mutableStateOf<TodayPost?>(null) }
     var showLogin by remember { mutableStateOf(false) }
+    var showFavs by remember { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(api.loggedIn) }
     var favVersion by remember { mutableIntStateOf(0) }
 
     var message by remember { mutableStateOf<String?>(null) }
     val snackHost = remember { SnackbarHostState() }
+
+    val openWeb: (String) -> Unit = { url ->
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
 
     // 外部浏览器授权回来：拿 code 换 token
     LaunchedEffect(deepLink) {
@@ -98,7 +106,6 @@ fun AppRoot(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // 响应式：手机用底部导航，≥600dp 换成侧边 Rail，帖子网格随之加列
         val compact = maxWidth < 600.dp
         val columns = when {
             maxWidth < 600.dp -> 1
@@ -117,7 +124,7 @@ fun AppRoot(
                                 selected = tab == i,
                                 onClick = { tab = i },
                                 icon = { Icon(item.icon, item.label) },
-                                label = { Text(item.label) },
+                                label = { Text(item.label, fontSize = 11.sp) },
                             )
                         }
                     }
@@ -149,8 +156,25 @@ fun AppRoot(
                             onOpenPost = { post = it },
                         )
 
-                        1 -> SearchScreen(api, onOpen = openProfile)
-                        2 -> FavoritesScreen(favs, favVersion, onOpen = openProfile)
+                        1 -> GatheringScreen(
+                            loggedIn = loggedIn,
+                            onLogin = { showLogin = true },
+                            onOpenWeb = openWeb,
+                        )
+
+                        2 -> MapScreen(
+                            api = api,
+                            loggedIn = loggedIn,
+                            onLogin = { showLogin = true },
+                        )
+
+                        3 -> ExploreScreen(
+                            api = api,
+                            columns = columns,
+                            onOpenProfile = openProfile,
+                            onOpenPost = { post = it },
+                        )
+
                         else -> MineScreen(
                             api = api,
                             loggedIn = loggedIn,
@@ -160,6 +184,7 @@ fun AppRoot(
                             onLogin = { showLogin = true },
                             onLogout = { api.token = null; loggedIn = false },
                             onOpen = openProfile,
+                            onOpenFavs = { showFavs = true },
                         )
                     }
                 }
@@ -167,7 +192,7 @@ fun AppRoot(
         }
     }
 
-    /* ---------- 覆盖层：帖子详情 → 用户资料 → 登录 ---------- */
+    /* ---------- 覆盖层：帖子详情 → 用户资料 → 收藏 → 登录 ---------- */
 
     post?.let { p ->
         BackHandler { post = null }
@@ -192,6 +217,24 @@ fun AppRoot(
         )
     }
 
+    if (showFavs) {
+        BackHandler { showFavs = false }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { showFavs = false }) {
+                        Icon(Icons.Filled.Close, "关闭")
+                    }
+                    Text("收藏", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                FavoritesScreen(favs, favVersion) { p -> showFavs = false; openProfile(p) }
+            }
+        }
+    }
+
     if (showLogin) {
         BackHandler { showLogin = false }
         LoginScreen(
@@ -202,117 +245,6 @@ fun AppRoot(
             },
             onCancel = { showLogin = false },
         )
-    }
-}
-
-/* ---------------- 搜索 ---------------- */
-
-@Composable
-private fun SearchScreen(api: FurApi, onOpen: (Profile) -> Unit) {
-
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Profile>>(emptyList()) }
-    var next by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var hasSearched by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(query) {
-        val q = query.trim()
-        if (q.isEmpty()) {
-            results = emptyList(); next = null; hasSearched = false; error = null
-            return@LaunchedEffect
-        }
-        delay(420)
-        loading = true; error = null
-        runCatching { api.search(q) }
-            .onSuccess { (list, cursor) ->
-                results = list; next = cursor; hasSearched = true
-            }
-            .onFailure {
-                error = it.message ?: "搜索失败，检查网络后重试"
-                results = emptyList(); next = null
-            }
-        loading = false
-    }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-
-        Spacer(Modifier.height(18.dp))
-        Text("搜索", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-        Text(
-            "找兽兽，看数字名片",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(14.dp))
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("昵称 / 用户名 / 关键词") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "清空") }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            when {
-                loading -> CenterBox { CircularProgressIndicator(strokeWidth = 2.5.dp) }
-
-                error != null -> CenterBox {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(error!!, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = { query = query + " " }) { Text("重试") }
-                    }
-                }
-
-                hasSearched && results.isEmpty() -> CenterBox {
-                    Text("没找到这只兽兽", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
-                !hasSearched -> CenterBox {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("输入关键词开始找兽兽", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "例如：狼、狐、南宁、工作室",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    }
-                }
-
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(results, key = { it.username + it.id }) { p ->
-                        UserCard(p) { onOpen(p) }
-                    }
-                    if (next != null) {
-                        item {
-                            Text(
-                                "仅显示前 20 条结果，换个更精确的关键词吧",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -383,7 +315,7 @@ internal fun Avatar(url: String?, size: androidx.compose.ui.unit.Dp) {
     Box(
         Modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(if (size > 40.dp) 22.dp else 10.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
@@ -402,7 +334,7 @@ internal fun Avatar(url: String?, size: androidx.compose.ui.unit.Dp) {
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             )
         } else {
-            Text("兽", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("兽", fontSize = (size.value / 3).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

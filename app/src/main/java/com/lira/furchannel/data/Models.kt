@@ -183,12 +183,14 @@ object Parser {
             profile(u)
         }
 
-    /** /api/today/feed 的 data.todays[] */
+    /** /api/today/feed 的 data.todays[]，以及 /api/today/explore 的 data.explore_items[] */
     fun feedPosts(root: JsonObject): List<TodayPost> {
         val data = root["data"].obj() ?: root
-        val raw = data["todays"].arr().ifEmpty { data["feed_items"].arr() }
+        val raw = data["todays"].arr()
+            .ifEmpty { data["feed_items"].arr() }
+            .ifEmpty { data["explore_items"].arr() }
         return raw.mapNotNull { it.obj() }.mapNotNull lit@{ o ->
-            val id = o["id"].str() ?: return@lit null
+            val id = o["id"].str() ?: o["today_id"].str() ?: return@lit null
             val text = o["caption"].str()
                 ?: o["content"].obj()?.get("text").str()
                 ?: o["content"].obj()?.get("body").str()
@@ -196,14 +198,19 @@ object Parser {
             val imgs = o["image_urls"].strList().ifEmpty { o["images"].strList() }
             if (text.isBlank() && imgs.isEmpty()) return@lit null
             val u = o["user"].obj() ?: o["author"].obj()
+            val metrics = o["metrics"].obj()
             TodayPost(
                 id = id,
                 text = text,
                 images = imgs,
                 user = u?.let { profile(it) } ?: Profile(),
-                likes = o["paw_count"].int().let { if (it == 0) o["like_count"].int() else it },
-                comments = o["comment_count"].int(),
-                views = o["view_count"].int(),
+                likes = o["paw_count"].int().takeIf { it > 0 }
+                    ?: metrics?.get("paw_count").int()
+                    ?: o["like_count"].int(),
+                comments = o["comment_count"].int().takeIf { it > 0 }
+                    ?: metrics?.get("comment_count").int() ?: 0,
+                views = o["view_count"].int().takeIf { it > 0 }
+                    ?: metrics?.get("view_count").int() ?: 0,
                 date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
             )
         }

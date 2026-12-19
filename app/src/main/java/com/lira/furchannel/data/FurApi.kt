@@ -108,6 +108,10 @@ class FurApi(private val ctx: Context) {
     suspend fun todayFeed(limit: Int = 12): List<TodayPost> =
         Parser.feedPosts(get("/api/today/feed?platform=web&limit=$limit"))
 
+    /** 探索页内容流（官方探索页底部的图墙），匿名可用 */
+    suspend fun exploreFeed(limit: Int = 20): List<TodayPost> =
+        Parser.feedPosts(get("/api/today/explore?platform=web&limit=$limit"))
+
     suspend fun relationships(id: String): List<Profile> =
         Parser.relationships(get("/api/relationships/user/$id"))
 
