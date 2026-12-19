@@ -184,7 +184,7 @@ fun HeatmapScreen(
                                 Modifier
                                     .padding(end = 3.dp)
                                     .size(11.dp)
-                                    .clip(2.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
                                     .background(if (a == 0f) base else prim.copy(alpha = a)),
                             )
                         }
