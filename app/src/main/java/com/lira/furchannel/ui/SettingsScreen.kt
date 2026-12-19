@@ -397,8 +397,8 @@ private fun ExtrasPage(
                     headlineContent = { Text("Today 互动") },
                     supportingContent = {
                         Text(
-                            if (pawEnabled) "详情页可以原生击爪：POST /today/{id}/paw/toggle，乐观更新，失败回滚"
-                            else "击爪只能看不能点。打开后详情页的爪印可直接击",
+                            if (pawEnabled) "详情页可原生击爪（POST /today/{id}/paw/toggle），订阅系统分享面板把 Today 发出去"
+                            else "击爪与分享入口会收起来。打开后详情页的爪印可直接击，分享按钮出现在计数行右侧",
                         )
                     },
                     leadingContent = { Icon(Icons.Filled.Pets, null) },

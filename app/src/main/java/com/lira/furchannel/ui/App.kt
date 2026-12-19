@@ -273,6 +273,7 @@ fun AppRoot(
                     onEdit = { stack.add(Overlay.Edit(it)) },
                     onMessage = { message = it },
                     pawAllowed = pawEnabled,
+                    shareAllowed = pawEnabled,
                 )
 
                 is Overlay.User -> DetailScreen(

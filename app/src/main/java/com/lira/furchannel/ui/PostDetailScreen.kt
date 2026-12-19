@@ -11,13 +11,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import android.content.Intent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,8 +51,9 @@ fun PostDetailScreen(
     /** 只有自己的帖子才会拿到这个回调 */
     onEdit: ((TodayPost) -> Unit)? = null,
     onMessage: (String) -> Unit = {},
-    /** 「Today 互动」扩展开关：关掉后击爪只显示数字，不可点 */
+    /** 「Today 互动」扩展开关：关掉后击爪只显示数字、分享不给入口 */
     pawAllowed: Boolean = true,
+    shareAllowed: Boolean = true,
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
@@ -57,6 +61,25 @@ fun PostDetailScreen(
     // 是不是自己的帖子：是才显示编辑入口（服务端另有次数限制）
     var mine by remember(post.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+
+    // 分享：交给系统分享面板，链接用网页版正式路由 /today/{uuid}
+    fun share() {
+        val link = com.lira.furchannel.data.FurApi.SITE + "/today/" + (live.uuid.ifBlank { live.id })
+        val text = buildString {
+            append(live.text.ifBlank { "今天" })
+            append('\n')
+            if (live.user.username.isNotBlank()) append("@" + live.user.username + " · ")
+            append(link)
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            putExtra(Intent.EXTRA_SUBJECT, "兽频道 Today")
+        }
+        runCatching { ctx.startActivity(Intent.createChooser(send, "分享这条 Today")) }
+            .onFailure { onMessage("没有可以接收分享的应用") }
+    }
     var pawed by remember(post.id) { mutableStateOf(post.pawed) }
     var pawing by remember(post.id) { mutableStateOf(false) }
 
@@ -170,7 +193,8 @@ fun PostDetailScreen(
                             Column(Modifier.width(360.dp)) {
                                 InfoBlock(
                                     live, onOpenProfile, compact = true,
-                                    pawed = pawed, pawing = pawing, pawAllowed = pawAllowed, onPaw = ::paw,
+                                    pawed = pawed, pawing = pawing, pawAllowed = pawAllowed,
+                                    shareAllowed = shareAllowed, onShare = ::share, onPaw = ::paw,
                                 )
                             }
                         }
@@ -240,7 +264,8 @@ fun PostDetailScreen(
                             Column(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
                                 InfoBlock(
                                     live, onOpenProfile, compact = false,
-                                    pawed = pawed, pawing = pawing, pawAllowed = pawAllowed, onPaw = ::paw,
+                                    pawed = pawed, pawing = pawing, pawAllowed = pawAllowed,
+                                    shareAllowed = shareAllowed, onShare = ::share, onPaw = ::paw,
                                 )
                             }
                         }
@@ -339,6 +364,8 @@ private fun InfoBlock(
     pawed: Boolean = false,
     pawing: Boolean = false,
     pawAllowed: Boolean = true,
+    shareAllowed: Boolean = true,
+    onShare: () -> Unit = {},
     onPaw: () -> Unit = {},
 ) {
     Column(
@@ -420,6 +447,16 @@ private fun InfoBlock(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (shareAllowed) {
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Filled.Share, "分享",
+                        Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))
