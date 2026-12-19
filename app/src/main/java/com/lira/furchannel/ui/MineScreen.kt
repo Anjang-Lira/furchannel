@@ -127,6 +127,8 @@ fun MineScreen(
             when (tab) {
                 0 -> FunctionTab(
                     api = api,
+                    vdp = vdp,
+                    onOpenVdp = { showVdp = true },
                     loggedIn = loggedIn,
                     profile = profile,
                     loadingProfile = loadingMe,
@@ -157,11 +159,17 @@ fun MineScreen(
             }
         }
     }
+
+    if (showVdp && vdp != null) {
+        VdpDialog(vdp) { showVdp = false }
+    }
 }
 
 @Composable
 private fun FunctionTab(
     api: FurApi,
+    vdp: Vdp? = null,
+    onOpenVdp: () -> Unit = {},
     loggedIn: Boolean,
     profile: Profile?,
     loadingProfile: Boolean,
@@ -277,7 +285,7 @@ private fun FunctionTab(
             Spacer(Modifier.height(20.dp))
             SectionLabel("开放平台")
             Card(
-                modifier = Modifier.fillMaxWidth().clickable { showVdp = true },
+                modifier = Modifier.fillMaxWidth().clickable { onOpenVdp() },
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
@@ -367,10 +375,6 @@ private fun FunctionTab(
                 }
             }
         }
-    }
-
-    if (showVdp && vdp != null) {
-        VdpDialog(vdp) { showVdp = false }
     }
 }
 
