@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -18,6 +19,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,15 +113,133 @@ private val AppTypography: Typography = Typography().run {
     )
 }
 
+/**
+ * 预设配色方案。Android 12 以下没有动态取色，只能靠这些种子色成套生成。
+ * 种子只提供色相与饱和倾向，各 color role 的明度是按 M3 tonal 关系算出来的。
+ */
+enum class Palette(val label: String, val seed: Color) {
+    Amber("琥珀（默认）", Color(0xFFF2C14E)),
+    Blue("Google 蓝", Color(0xFF1A73E8)),
+    Teal("青", Color(0xFF00897B)),
+    Green("绿", Color(0xFF2E7D32)),
+    Purple("紫", Color(0xFF7B4DFF)),
+    Pink("粉", Color(0xFFD81B60)),
+    Orange("橙", Color(0xFFE8710A)),
+    Gray("中性灰", Color(0xFF5F6368)),
+    ;
+
+    companion object {
+        fun of(id: String?): Palette = entries.firstOrNull { it.name == id } ?: Amber
+    }
+}
+
+/** HSV 里取一个「色调值」：h 0..360，s 0..1，t 是目标明度 0..1 */
+private fun tone(h: Float, s: Float, t: Float): Color {
+    val v = (t * 1.12f).coerceIn(0f, 1f)
+    // 明度越低越要保留饱和，越高越发灰，接近 M3 的 tonal palette 观感
+    val sat = (s * (1f - 0.55f * t)).coerceIn(0f, 1f)
+    return Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)))
+}
+
+private fun seedHue(seed: Color): Float {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(seed.toArgb(), hsv)
+    return hsv[0]
+}
+
+private fun seedSat(seed: Color): Float {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(seed.toArgb(), hsv)
+    return hsv[1]
+}
+
+/** 种子色 → 一整套 M3 color role（surface 家族成套给，避免卡片层级塌掉） */
+fun schemeFromSeed(seed: Color, dark: Boolean): ColorScheme {
+    val h = seedHue(seed)
+    val s = seedSat(seed).coerceIn(0.18f, 0.95f)
+    val h2 = (h + 24f) % 360f
+    val h3 = (h + 300f) % 360f
+    return if (dark) {
+        darkColorScheme(
+            primary = tone(h, s * 0.85f, 0.80f),
+            onPrimary = tone(h, s * 0.9f, 0.18f),
+            primaryContainer = tone(h, s * 0.75f, 0.32f),
+            onPrimaryContainer = tone(h, s * 0.7f, 0.92f),
+            secondary = tone(h2, s * 0.45f, 0.78f),
+            onSecondary = tone(h2, s * 0.5f, 0.20f),
+            secondaryContainer = tone(h2, s * 0.40f, 0.30f),
+            onSecondaryContainer = tone(h2, s * 0.4f, 0.92f),
+            tertiary = tone(h3, s * 0.50f, 0.78f),
+            onTertiary = tone(h3, s * 0.5f, 0.20f),
+            tertiaryContainer = tone(h3, s * 0.42f, 0.30f),
+            onTertiaryContainer = tone(h3, s * 0.4f, 0.92f),
+            background = tone(h, s * 0.22f, 0.06f),
+            onBackground = tone(h, s * 0.12f, 0.92f),
+            surface = tone(h, s * 0.22f, 0.06f),
+            onSurface = tone(h, s * 0.12f, 0.92f),
+            surfaceVariant = tone(h, s * 0.20f, 0.20f),
+            onSurfaceVariant = tone(h, s * 0.16f, 0.80f),
+            surfaceDim = tone(h, s * 0.20f, 0.06f),
+            surfaceBright = tone(h, s * 0.20f, 0.26f),
+            surfaceContainerLowest = tone(h, s * 0.20f, 0.04f),
+            surfaceContainerLow = tone(h, s * 0.20f, 0.10f),
+            surfaceContainer = tone(h, s * 0.20f, 0.13f),
+            surfaceContainerHigh = tone(h, s * 0.20f, 0.17f),
+            surfaceContainerHighest = tone(h, s * 0.20f, 0.21f),
+            outline = tone(h, s * 0.18f, 0.62f),
+            outlineVariant = tone(h, s * 0.18f, 0.32f),
+            inverseSurface = tone(h, s * 0.12f, 0.92f),
+            inverseOnSurface = tone(h, s * 0.2f, 0.16f),
+            inversePrimary = tone(h, s * 0.8f, 0.42f),
+        )
+    } else {
+        lightColorScheme(
+            primary = tone(h, s * 0.85f, 0.36f),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = tone(h, s * 0.70f, 0.86f),
+            onPrimaryContainer = tone(h, s * 0.8f, 0.14f),
+            secondary = tone(h2, s * 0.40f, 0.42f),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = tone(h2, s * 0.35f, 0.90f),
+            onSecondaryContainer = tone(h2, s * 0.4f, 0.16f),
+            tertiary = tone(h3, s * 0.45f, 0.40f),
+            onTertiary = Color(0xFFFFFFFF),
+            tertiaryContainer = tone(h3, s * 0.35f, 0.90f),
+            onTertiaryContainer = tone(h3, s * 0.4f, 0.16f),
+            background = tone(h, s * 0.18f, 0.99f),
+            onBackground = tone(h, s * 0.25f, 0.12f),
+            surface = tone(h, s * 0.18f, 0.99f),
+            onSurface = tone(h, s * 0.25f, 0.12f),
+            surfaceVariant = tone(h, s * 0.22f, 0.92f),
+            onSurfaceVariant = tone(h, s * 0.18f, 0.32f),
+            surfaceDim = tone(h, s * 0.16f, 0.86f),
+            surfaceBright = tone(h, s * 0.12f, 0.99f),
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceContainerLow = tone(h, s * 0.16f, 0.97f),
+            surfaceContainer = tone(h, s * 0.16f, 0.95f),
+            surfaceContainerHigh = tone(h, s * 0.16f, 0.93f),
+            surfaceContainerHighest = tone(h, s * 0.16f, 0.90f),
+            outline = tone(h, s * 0.15f, 0.50f),
+            outlineVariant = tone(h, s * 0.15f, 0.80f),
+            inverseSurface = tone(h, s * 0.20f, 0.20f),
+            inverseOnSurface = tone(h, s * 0.12f, 0.95f),
+            inversePrimary = tone(h, s * 0.6f, 0.78f),
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FurCardTheme(
     dark: Boolean = isSystemInDarkTheme(),
     dynamic: Boolean = true,
+    /** 预设配色：非 Amber 时优先于动态取色（Android 12 以下本来就没有动态取色） */
+    palette: Palette = Palette.Amber,
     content: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
     val scheme = when {
+        palette != Palette.Amber -> schemeFromSeed(palette.seed, dark)
         dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
 

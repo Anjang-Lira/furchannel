@@ -20,6 +20,7 @@ import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Vdp
 import com.lira.furchannel.ui.AppRoot
 import com.lira.furchannel.ui.FurCardTheme
+import com.lira.furchannel.ui.Palette
 
 class MainActivity : ComponentActivity() {
 
@@ -40,6 +41,11 @@ class MainActivity : ComponentActivity() {
             }
             // 扩展开关：默认关闭，只在你打开后才注册入口
             var webPost by remember { mutableStateOf(prefs.getBoolean("ext_web_post", false)) }
+            // 全局配色扩展：Android 12 以下没有动态取色，靠预设方案兜住
+            var paletteExt by remember {
+                mutableStateOf(prefs.getBoolean("ext_palette", android.os.Build.VERSION.SDK_INT < 31))
+            }
+            var palette by remember { mutableStateOf(Palette.of(prefs.getString("palette", null))) }
             // Today 互动扩展：击爪（评论官方没有接口，见设置页说明）
             var extPaw by remember { mutableStateOf(prefs.getBoolean("ext_paw", true)) }
             val dark = when (themeMode) {
@@ -48,7 +54,7 @@ class MainActivity : ComponentActivity() {
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
 
-            FurCardTheme(dark = dark, dynamic = dynamicColor) {
+            FurCardTheme(dark = dark, dynamic = dynamicColor, palette = palette) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -74,6 +80,16 @@ class MainActivity : ComponentActivity() {
                         onToggleWebPost = { on ->
                             webPost = on
                             prefs.edit().putBoolean("ext_web_post", on).apply()
+                        },
+                        paletteEnabled = paletteExt,
+                        palette = palette,
+                        onPickPalette = { p ->
+                            palette = p
+                            prefs.edit().putString("palette", p.name).apply()
+                        },
+                        onTogglePalette = { on ->
+                            paletteExt = on
+                            prefs.edit().putBoolean("ext_palette", on).apply()
                         },
                         pawEnabled = extPaw,
                         onTogglePaw = { on ->

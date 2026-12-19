@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
@@ -62,6 +64,10 @@ fun SettingsScreen(
     onOpenWeb: (String) -> Unit,
     onMessage: (String) -> Unit,
     webPostEnabled: Boolean = false,
+    paletteEnabled: Boolean = false,
+    palette: Palette = Palette.Amber,
+    onPickPalette: (Palette) -> Unit = {},
+    onTogglePalette: (Boolean) -> Unit = {},
     pawEnabled: Boolean = true,
     onTogglePaw: (Boolean) -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit = {},
@@ -106,6 +112,9 @@ fun SettingsScreen(
             SettingPage.PERSONAL -> PersonalPage(
                 dynamicColor = dynamicColor,
                 onToggleDynamic = onToggleDynamic,
+                paletteEnabled = paletteEnabled,
+                palette = palette,
+                onPickPalette = onPickPalette,
                 themeMode = themeMode,
                 onThemeMode = onThemeMode,
             )
@@ -125,6 +134,8 @@ fun SettingsScreen(
             SettingPage.EXTRAS -> ExtrasPage(
                 webPostEnabled = webPostEnabled,
                 pawEnabled = pawEnabled,
+                paletteEnabled = paletteEnabled,
+                onTogglePalette = onTogglePalette,
                 onTogglePaw = onTogglePaw,
                 onToggleWebPost = onToggleWebPost,
                 onOpenWebPost = onOpenWebPost,
@@ -254,6 +265,9 @@ private fun PersonalPage(
     onToggleDynamic: (Boolean) -> Unit,
     themeMode: String,
     onThemeMode: (String) -> Unit,
+    paletteEnabled: Boolean = false,
+    palette: Palette = Palette.Amber,
+    onPickPalette: (Palette) -> Unit = {},
 ) {
     val groupColor = MaterialTheme.colorScheme.surfaceContainerLow
     LazyListScaffold {
@@ -267,6 +281,32 @@ private fun PersonalPage(
                         Switch(checked = dynamicColor, onCheckedChange = onToggleDynamic)
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+        if (paletteEnabled) {
+            item {
+                SectionCard("配色方案", groupColor) {
+                    Palette.entries.forEachIndexed { i, p ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        PaletteRow(
+                            palette = p,
+                            selected = palette == p,
+                            onPick = { onPickPalette(p) },
+                        )
+                    }
+                }
+            }
+            item {
+                Text(
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        "选了具体方案后不再跟随壁纸取色；Android 12 以下本来就没有动态取色，这里就是唯一的配色来源。"
+                    } else {
+                        "当前系统没有动态取色（需要 Android 12 及以上），配色只能来自这里。"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
@@ -394,6 +434,21 @@ private fun ExtrasPage(
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
+                    headlineContent = { Text("全局配色") },
+                    supportingContent = {
+                        Text(
+                            if (paletteEnabled) "个性化里会多出预设配色方案，Android 12 以下也有一套完整 M3 配色"
+                            else "打开后个性化里出现配色方案列表（蓝/青/绿/紫/粉/橙/中性灰）",
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.Palette, null) },
+                    trailingContent = {
+                        Switch(checked = paletteEnabled, onCheckedChange = onTogglePalette)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
                     headlineContent = { Text("Today 互动") },
                     supportingContent = {
                         Text(
@@ -465,6 +520,40 @@ private fun ExtrasPage(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+/** 一行一个预设方案：左侧三色圆点，右侧选中勾 */
+@Composable
+private fun PaletteRow(palette: Palette, selected: Boolean, onPick: () -> Unit) {
+    val scheme = remember(palette) { schemeFromSeed(palette.seed, dark = false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(scheme.primary, scheme.primaryContainer, scheme.secondary).forEach { c ->
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(c),
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(palette.label, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.weight(1f))
+        if (selected) {
+            Icon(
+                Icons.Filled.Check, "已选",
+                Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
             )
         }
     }
