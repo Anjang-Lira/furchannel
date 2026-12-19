@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.webkit.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -27,6 +29,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
  * 可选登录。
@@ -83,6 +86,36 @@ fun LoginScreen(
         }
     }
 
+    /** 外部浏览器 OAuth：授权完官方会跳 fursuit.tv/auth/app/callback?code=…，由 Deep Link 接回 App */
+    fun startBrowserLogin() {
+        val state = UUID.randomUUID().toString().replace("-", "")
+        ctx.getSharedPreferences("furcard", Context.MODE_PRIVATE)
+            .edit().putString("oauth_state", state).apply()
+        val url = FurApi.authorizeUrl(state)
+        runCatching {
+            ctx.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            status = "已打开浏览器，授权完成后自动跳回兽名片"
+            log("打开授权页（浏览器）")
+        }.onFailure {
+            status = "打不开浏览器：${it.message}"
+        }
+    }
+
+    fun openLinkSettings() {
+        runCatching {
+            ctx.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${ctx.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        status = "在「默认打开 / 支持的链接」里允许一次"
+    }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
 
         TopAppBar(
@@ -124,6 +157,35 @@ fun LoginScreen(
             )
             TextButton(onClick = { showDiag = !showDiag }) {
                 Text(if (showDiag) "收起" else "诊断", fontSize = 11.5.sp)
+            }
+        }
+
+        // 主推：外部浏览器登录，靠 Deep Link 把 code 带回来
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Column(Modifier.padding(13.dp)) {
+                Text("推荐：用浏览器登录", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "网页登录要过腾讯验证码，WebView 容易被判成风险环境卡在转圈。" +
+                        "交给 Chrome 最稳，授权完成会自动跳回 App。",
+                    fontSize = 11.5.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(onClick = { startBrowserLogin() }) {
+                        Text("用浏览器登录", fontSize = 12.5.sp)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    TextButton(onClick = { openLinkSettings() }) {
+                        Text("允许链接打开", fontSize = 11.5.sp)
+                    }
+                }
             }
         }
 
@@ -325,24 +387,29 @@ fun LoginScreen(
 }
 
 /**
- * 页面内探针：把 localStorage / sessionStorage 里像 JWT 的值抛给原生，
- * 由原生再请求一次 /api/auth/me 校验，避免误判。
+ * 页面内探针：优先读官方写入 localStorage 的 fursuit_token（键名从前端 bundle 里确认过），
+ * 读不到再扫一遍像 JWT 的值。拿到的候选一律由原生请求 /api/auth/me 校验，避免误判。
  */
 private const val PROBE_JS = """
 (function(){
   try{
-    var out=[];
-    var scan=function(store){
-      if(!store) return;
-      for(var i=0;i<store.length;i++){
-        var k=store.key(i)||'';
-        var v=store.getItem(k)||'';
-        if(v.length>40 && v.split('.').length===3){ out.push(v); }
-        else if(v.length>24 && /token|jwt|auth/i.test(k)){ out.push(v); }
-      }
-    };
-    scan(window.localStorage); scan(window.sessionStorage);
-    if(window.FurCardBridge && out.length){ window.FurCardBridge.candidate(out[0]); }
+    var v=null;
+    try{ v=window.localStorage.getItem('fursuit_token'); }catch(e){}
+    if(!v || v.length<16){
+      var out=[];
+      var scan=function(store){
+        if(!store) return;
+        for(var i=0;i<store.length;i++){
+          var k=store.key(i)||'';
+          var val=store.getItem(k)||'';
+          if(val.length>40 && val.split('.').length===3){ out.push(val); }
+          else if(val.length>24 && /token|jwt|auth/i.test(k)){ out.push(val); }
+        }
+      };
+      scan(window.localStorage); scan(window.sessionStorage);
+      if(out.length) v=out[0];
+    }
+    if(v && window.FurCardBridge){ window.FurCardBridge.candidate(v); }
   }catch(e){}
 })();
 """

@@ -1,5 +1,7 @@
 package com.lira.furchannel
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,9 +21,15 @@ import com.lira.furchannel.ui.AppRoot
 import com.lira.furchannel.ui.FurCardTheme
 
 class MainActivity : ComponentActivity() {
+
+    /** 外部浏览器 OAuth 回跳带进来的 code，交给 Compose 侧处理 */
+    private var pendingLink by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingLink = intent?.data
+
         setContent {
             val ctx = LocalContext.current.applicationContext
             val prefs = remember { ctx.getSharedPreferences("furcard", MODE_PRIVATE) }
@@ -42,9 +50,17 @@ class MainActivity : ComponentActivity() {
                             dynamicColor = on
                             prefs.edit().putBoolean("dynamic_color", on).apply()
                         },
+                        deepLink = pendingLink,
+                        onDeepLinkHandled = { pendingLink = null },
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingLink = intent.data
     }
 }

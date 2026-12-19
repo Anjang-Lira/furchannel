@@ -5,9 +5,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 class FurApi(private val ctx: Context) {
@@ -62,6 +66,23 @@ class FurApi(private val ctx: Context) {
             }
         }
 
+    private suspend fun post(path: String, body: String): JsonObject =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url(BASE + path)
+                .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                if (!resp.isSuccessful || obj?.get("success").bool() == false) {
+                    val msg = obj?.get("message").str() ?: "服务返回 ${resp.code}"
+                    throw ApiException(msg)
+                }
+                obj ?: throw ApiException("返回内容无法解析")
+            }
+        }
+
     /**
      * 匿名搜索只返回首页。
      * next_cursor 是服务端签名的游标，但翻页参数名（cursor / next_cursor / offset）实测均被忽略或报 400，
@@ -97,14 +118,47 @@ class FurApi(private val ctx: Context) {
         return Parser.profile(u)
     }
 
+    /** 外部浏览器 OAuth 回跳后，用授权码换 token */
+    suspend fun exchangeCode(code: String, state: String?): Profile {
+        val body = buildJsonObject {
+            put("code", code)
+            put("redirect_uri", REDIRECT_APP)
+            put("client_id", CLIENT_APP)
+            put("appid", CLIENT_APP)
+            put("response_type", "code")
+            put("scope", "read")
+            if (!state.isNullOrBlank()) put("state", state)
+        }.toString()
+        val root = post("/api/auth/app/callback", body)
+        val data = root["data"].obj() ?: root
+        val t = data["token"].str()
+            ?: data["access_token"].str()
+            ?: data["accessToken"].str()
+            ?: data["jwt"].str()
+        if (t.isNullOrBlank()) throw ApiException("登录返回里没有 token")
+        token = t
+        val u = data["user"].obj() ?: data["account"].obj()
+        return u?.let { Parser.profile(it) } ?: me(t)
+    }
+
     suspend fun ping(): Boolean = runCatching { get("/api/health") }.isSuccess
 
     companion object {
         const val BASE = "https://api.fursuit.tv"
         const val SITE = "https://fursuit.tv"
+        const val AUTH_HOST = "https://account.vds.pub"
+        const val CLIENT_APP = "FursuitTVApp"
+        const val REDIRECT_APP = "https://fursuit.tv/auth/app/callback"
         const val UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+
+        fun authorizeUrl(state: String): String {
+            val ru = java.net.URLEncoder.encode(REDIRECT_APP, "UTF-8")
+            val st = java.net.URLEncoder.encode(state, "UTF-8")
+            return "$AUTH_HOST/authorize?client_id=$CLIENT_APP&appid=$CLIENT_APP" +
+                "&redirect_uri=$ru&response_type=code&scope=read&state=$st"
+        }
     }
 }
 

@@ -46,6 +46,8 @@ fun AppRoot(
     favs: FavoriteStore,
     dynamicColor: Boolean = true,
     onToggleDynamic: (Boolean) -> Unit = {},
+    deepLink: android.net.Uri? = null,
+    onDeepLinkHandled: () -> Unit = {},
 ) {
 
     var tab by remember { mutableIntStateOf(0) }
@@ -55,6 +57,40 @@ fun AppRoot(
     var showLogin by remember { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(api.loggedIn) }
     var favVersion by remember { mutableIntStateOf(0) }
+
+    var message by remember { mutableStateOf<String?>(null) }
+    val snackHost = remember { SnackbarHostState() }
+
+    // 外部浏览器授权回来：拿 code 换 token
+    LaunchedEffect(deepLink) {
+        val uri = deepLink ?: return@LaunchedEffect
+        onDeepLinkHandled()
+        val code = uri.getQueryParameter("code")
+        val state = uri.getQueryParameter("state")
+        val err = uri.getQueryParameter("error")
+        if (!err.isNullOrBlank()) {
+            message = "授权失败：$err"
+            return@LaunchedEffect
+        }
+        if (code.isNullOrBlank()) {
+            message = "回跳里没有授权码"
+            return@LaunchedEffect
+        }
+        message = "正在用授权码登录…"
+        runCatching { api.exchangeCode(code, state) }
+            .onSuccess {
+                loggedIn = true
+                message = "登录成功：${it.displayName}"
+            }
+            .onFailure { message = "换取登录失败：${it.message}" }
+    }
+
+    LaunchedEffect(message) {
+        message?.let {
+            snackHost.showSnackbar(it)
+            message = null
+        }
+    }
 
     val openProfile: (Profile) -> Unit = {
         profileKey = it.id.ifBlank { it.username }
@@ -72,6 +108,7 @@ fun AppRoot(
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackHost) },
             bottomBar = {
                 if (compact) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {

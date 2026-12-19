@@ -4,6 +4,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Android 11+ 需要显式列出要查询/唤起的外部包 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -16,12 +24,39 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.FurCard">
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+              外部浏览器 OAuth 回跳。
+              授权完成后官方会跳 https://fursuit.tv/auth/app/callback?code=...，
+              这里把该链接接住，拿 code 直接换 token。
+              assetlinks.json 只登记了官方包 com.vds.fursuittv，所以自动验证必然失败，
+              Android 12+ 需要用户在「应用信息 → 默认打开 → 允许」里手动放行一次。
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="fursuit.tv"
+                    android:pathPrefix="/auth/app/callback" />
+            </intent-filter>
+
+            <!-- 备用：如果哪天服务端允许自定义 scheme，这条直接生效 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="furchannel" android:host="oauth" />
             </intent-filter>
         </activity>
     </application>
