@@ -11,20 +11,20 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 卡片：圆角矩形描边，中空处透出底色，和实心爪印形成层次 -->
+    <!-- 卡片：直角方框描边（不要圆角），四边都留白，不撑满画布 -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M34,30 h40 a10,10 0 0 1 10,10 v28 a10,10 0 0 1 -10,10 h-40 a10,10 0 0 1 -10,-10 v-28 a10,10 0 0 1 10,-10 z"
+        android:pathData="M30,30 h48 v48 h-48 z"
         android:strokeColor="#FFFFFF"
-        android:strokeLineJoin="round"
-        android:strokeWidth="4.5" />
+        android:strokeLineJoin="miter"
+        android:strokeWidth="4" />
 
     <!-- 爪印：Material 官方 pets 路径，24 视口放大 1.3 倍后居中 -->
     <group
-        android:scaleX="1.3"
-        android:scaleY="1.3"
-        android:translateX="38"
-        android:translateY="37">
+        android:scaleX="1.45"
+        android:scaleY="1.45"
+        android:translateX="36.6"
+        android:translateY="36.6">
 
         <path
             android:fillColor="#FFFFFF"

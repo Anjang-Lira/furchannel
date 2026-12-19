@@ -1,31 +1,43 @@
 package com.lira.furchannel.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.*
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.lira.furchannel.data.Character
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
-import com.lira.furchannel.data.TodayItem
+import com.lira.furchannel.data.TodayPost
+import kotlinx.coroutines.launch
 
 /**
- * 兽兽主页：官方 TopAppBar + 横幅 + 资料 + 简介 + 兴趣 + 社交 + 时间线。
- * 时间线是信息流卡片（不是相册网格）。
+ * 兽兽主页：官方纸质资料卡 + 兽设 + 返图空间 + 社交 + 时间线。
+ * 时间线就是这位号主发过的 Today 汇总，卡片与首页完全同一套，点开就是详情。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -38,30 +50,62 @@ fun DetailScreen(
     onToggleFav: (Profile) -> Unit,
     onBack: () -> Unit,
     onLogin: () -> Unit,
+    onOpenPost: (TodayPost) -> Unit,
+    onOpenWeb: (String) -> Unit,
+    onReadWeb: suspend (String) -> String? = { null },
 ) {
     var p by remember(profileKey) { mutableStateOf(seed) }
-    var timeline by remember(profileKey) { mutableStateOf<List<TodayItem>>(emptyList()) }
+    var timeline by remember(profileKey) { mutableStateOf<List<TodayPost>>(emptyList()) }
+    var cursor by remember(profileKey) { mutableStateOf<String?>(null) }
     var loading by remember(profileKey) { mutableStateOf(true) }
+    var loadingMore by remember(profileKey) { mutableStateOf(false) }
     var err by remember(profileKey) { mutableStateOf<String?>(null) }
+    var introExpanded by remember(profileKey) { mutableStateOf(false) }
+    var webLines by remember(profileKey) { mutableStateOf<List<String>?>(null) }
+    var webBusy by remember(profileKey) { mutableStateOf(false) }
+    var webErr by remember(profileKey) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
+    // 进页面先把资料补全：username 优先（接口不认数字 id，这正是之前
+    // 他人主页浏览/获赞/等级全是 0 的原因），再按 id 兜底。
     LaunchedEffect(profileKey) {
         loading = true
-        runCatching { api.user(profileKey) }.onSuccess { p = it }
-        runCatching { api.today(p.id.ifBlank { profileKey }) }
-            .onSuccess { timeline = it }
+        err = null
+        p = api.resolve(seed)
+        val key = p.username.ifBlank { profileKey }
+        runCatching { api.timeline(key) }
+            .onSuccess { (list, next) ->
+                timeline = list
+                cursor = next
+            }
             .onFailure { err = it.message }
         loading = false
     }
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
-                title = {},
+                title = {
+                    Text(
+                        p.displayName.ifBlank { "兽兽主页" },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
+                    }
                 },
                 actions = {
+                    IconButton(onClick = { onOpenWeb("${FurApi.SITE}/u/${p.username}") }) {
+                        Icon(Icons.Filled.Language, "在网页版打开")
+                    }
                     IconButton(onClick = { onToggleFav(p) }) {
                         Icon(
                             if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -73,32 +117,46 @@ fun DetailScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 28.dp),
         ) {
-            if (!p.banner.isNullOrBlank()) {
-                item("banner") {
-                    AsyncImage(
-                        model = p.banner,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().height(170.dp),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
-            }
-
+            /* ---------- 横幅 + 头像 ---------- */
             item("head") {
-                Column(Modifier.padding(horizontal = 20.dp)) {
-                    Spacer(Modifier.height(if (p.banner.isNullOrBlank()) 8.dp else 12.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Avatar(p.avatar, 84.dp)
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(150.dp)) {
+                        if (!p.banner.isNullOrBlank()) {
+                            AsyncImage(
+                                model = p.banner,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            Box(
+                                Modifier.fillMaxSize().background(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                            )
+                        }
+                    }
+                    Column(Modifier.padding(horizontal = 20.dp)) {
+                        Box(Modifier.offset(y = (-36).dp)) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.background,
+                                modifier = Modifier.padding(3.dp),
+                            ) {
+                                Avatar(p.avatar, 84.dp)
+                            }
+                        }
+                        Column(Modifier.offset(y = (-24).dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     p.displayName.ifBlank { "兽兽" },
@@ -107,55 +165,247 @@ fun DetailScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (p.verified) {
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(5.dp))
                                     Icon(
-                                        Icons.Filled.Verified,
-                                        "已认证",
-                                        Modifier.size(18.dp),
+                                        Icons.Filled.Verified, "已认证",
+                                        Modifier.size(19.dp),
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
                             }
-                            Text(
-                                "@${p.username}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            if (p.username.isNotBlank()) {
+                                Text(
+                                    "@${p.username}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            val meta = listOfNotNull(
+                                p.species?.takeIf { it.isNotBlank() },
+                                p.location?.takeIf { it.isNotBlank() },
+                                p.birthday?.takeIf { it.isNotBlank() }?.let { "${it.take(4)} 年生" },
+                                p.maker?.takeIf { it.isNotBlank() }?.let { "制作者 $it" },
                             )
+                            if (meta.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    meta.forEach { SuggestionChip(onClick = {}, label = { Text(it) }) }
+                                }
+                            }
                         }
                     }
+                }
+            }
 
-                    Spacer(Modifier.height(12.dp))
-
-                    // 统计
-                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        StatBlock("${p.views}", "浏览")
-                        StatBlock("${p.likes}", "获赞")
-                        StatBlock("Lv${p.level}", "等级")
+            /* ---------- 浏览 / 获赞 / 等级 ---------- */
+            item("stats") {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .offset(y = (-14).dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        MetricBlock("${p.views}", "浏览")
+                        MetricDivider()
+                        MetricBlock("${p.likes}", "获赞")
+                        MetricDivider()
+                        MetricBlock(if (p.level > 0) "Lv${p.level}" else "—", "等级")
+                        if (p.contactLevel > 0) {
+                            MetricDivider()
+                            MetricBlock("C${p.contactLevel}", "扩列信誉")
+                        }
                     }
+                }
+            }
 
-                    val meta = listOfNotNull(
-                        p.species?.takeIf { it.isNotBlank() },
-                        p.location?.takeIf { it.isNotBlank() },
-                        p.birthday?.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                    if (meta.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
+            /* ---------- 扩列 ---------- */
+            item("contact") {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .offset(y = (-6).dp),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.CheckCircle, null,
+                                Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("扩列", style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.weight(1f))
+                            if (p.hasContacted) {
+                                Text(
+                                    "已扩列",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            meta,
+                            p.contactState.ifBlank {
+                                if (loggedIn) "本客户端只读，扩列请到网页版操作"
+                                else "登录后才能扩列"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!loggedIn) {
+                                OutlinedButton(onClick = onLogin) { Text("登录兽频道") }
+                            }
+                            FilledTonalButton(
+                                onClick = { onOpenWeb("${FurApi.SITE}/u/${p.username}") },
+                            ) {
+                                Icon(Icons.Filled.OpenInBrowser, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("网页版扩列")
+                            }
+                        }
                     }
+                }
+            }
 
-                    if (!p.intro.isNullOrBlank() && !p.intro!!.startsWith("这只兽兽很神秘")) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(p.intro!!, style = MaterialTheme.typography.bodyLarge)
+            /* ---------- 网页版补充（API 没给的字段从网页读） ---------- */
+            item("web") {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .offset(y = (-6).dp),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("网页版补充数据", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "关系、返图、学校这些开放平台没开的字段，直接从网页版个人页读取。只读，不点不填。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        when {
+                            webBusy -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text("正在读取网页版…", style = MaterialTheme.typography.bodySmall)
+                            }
+
+                            webLines != null -> Column {
+                                webLines!!.forEach { line ->
+                                    Text(
+                                        "· $line",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(vertical = 1.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                TextButton(onClick = { webLines = null }) { Text("收起重读") }
+                            }
+
+                            else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        if (webBusy) return@FilledTonalButton
+                                        webBusy = true
+                                        webErr = null
+                                        scope.launch {
+                                            val url = "${FurApi.SITE}/u/${p.username}"
+                                            val text = onReadWeb(url)
+                                            webLines = text
+                                                ?.let { pickWebFacts(it) }
+                                                ?.takeIf { it.isNotEmpty() }
+                                            if (webLines == null) {
+                                                webErr = "网页版没有读到可用内容，试试直接在网页里看"
+                                            }
+                                            webBusy = false
+                                        }
+                                    },
+                                ) { Text("读取网页版资料") }
+                                OutlinedButton(
+                                    onClick = { onOpenWeb("${FurApi.SITE}/u/${p.username}") },
+                                ) { Text("打开网页版") }
+                            }
+                        }
+                        webErr?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
+                }
+            }
 
-                    if (p.interests.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            p.interests.take(12).forEach { i ->
+            /* ---------- 简介 ---------- */
+            val intro = p.intro?.takeIf {
+                it.isNotBlank() && !it.startsWith("这只兽兽很神秘")
+            }
+            if (intro != null) {
+                item("intro") {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .animateContentSize()
+                            .clickable { introExpanded = !introExpanded },
+                    ) {
+                        Text("自我介绍", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            intro,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = if (introExpanded) Int.MAX_VALUE else 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (intro.length > 80) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (introExpanded) "收起" else "展开",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (p.interests.isNotEmpty()) {
+                item("interests") {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(
+                            "兴趣",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            p.interests.take(16).forEach { i ->
                                 SuggestionChip(onClick = {}, label = { Text(i) })
                             }
                         }
@@ -163,49 +413,116 @@ fun DetailScreen(
                 }
             }
 
-            if (p.socials.isNotEmpty()) {
-                item("social-label") {
-                    Text(
-                        "社交账号",
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
-                    )
-                }
-                items(p.socials, key = { it.name + it.url }) { s ->
-                    ListItem(
-                        headlineContent = { Text(s.name) },
-                        supportingContent = {
-                            Text(s.url, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        leadingContent = { Icon(Icons.Filled.Link, null) },
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        colors = ListItemDefaults.colors(
-                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        ),
-                    )
+            /* ---------- 兽设 ---------- */
+            if (p.characters.isNotEmpty()) {
+                item("chars") {
+                    Column {
+                        SectionTitle("兽设", "${p.characters.size} 个")
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(p.characters, key = { it.id.ifBlank { it.name } }) { c ->
+                                CharacterCard(c)
+                            }
+                        }
+                    }
                 }
             }
 
-            item("tl-label") {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
+            /* ---------- 返图空间 ---------- */
+            if (p.images.isNotEmpty()) {
+                item("gallery") {
+                    Column {
+                        SectionTitle("返图空间", "${p.images.size} 张")
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(p.images) { url ->
+                                Card(
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier.size(width = 132.dp, height = 176.dp),
+                                ) {
+                                    AsyncImage(
+                                        model = url,
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* ---------- 社交账号 ---------- */
+            if (p.socials.isNotEmpty()) {
+                item("social") {
+                    Column {
+                        SectionTitle("社交账号", null)
+                        Card(
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            Column {
+                                p.socials.take(8).forEachIndexed { i, s ->
+                                    if (i > 0) {
+                                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                    }
+                                    ListItem(
+                                        headlineContent = {
+                                            Text(s.name, style = MaterialTheme.typography.bodyLarge)
+                                        },
+                                        leadingContent = {
+                                            Icon(
+                                                Icons.Filled.Language, null,
+                                                Modifier.size(20.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
+                                        trailingContent = {
+                                            Icon(
+                                                Icons.Filled.OpenInBrowser, null,
+                                                Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
+                                        modifier = Modifier.clickable { onOpenWeb(s.url) },
+                                        colors = ListItemDefaults.colors(
+                                            containerColor = Color.Transparent,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* ---------- 时间线 ---------- */
+            item("tl-title") {
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("时间线", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "号主发过的 Today 汇总",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Spacer(Modifier.weight(1f))
+                        if (timeline.isNotEmpty()) {
+                            Text(
+                                "已加载 ${timeline.size} 条",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    if (timeline.isNotEmpty()) {
-                        Text(
-                            "${timeline.size} 条",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        "号主发过的今天汇总，和首页一样的卡片",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
@@ -215,26 +532,66 @@ fun DetailScreen(
                         CircularProgressIndicator()
                     }
                 }
+
                 timeline.isEmpty() -> item("tl-empty") {
                     Column(
-                        Modifier.fillMaxWidth().padding(24.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        Icon(
+                            Icons.Filled.Pets, null,
+                            Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.outline,
+                        )
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            err ?: if (loggedIn) "还没有发过 Today" else "登录后可以看到 TA 的时间线",
+                            err ?: "还没有发过今天",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (!loggedIn) {
-                            Spacer(Modifier.height(10.dp))
-                            FilledTonalButton(onClick = onLogin) { Text("登录兽频道") }
-                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { onOpenWeb("${FurApi.SITE}/u/${p.username}") },
+                        ) { Text("到网页版看看") }
                     }
                 }
-                else -> items(timeline, key = { it.id }) { item ->
-                    Box(Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        // 时间线就是这位号主发过的 Today 汇总，卡片与首页完全同一套
-                        PostCard(post = item.asPost(p), onClick = {}, onAuthor = {})
+
+                else -> {
+                    items(timeline, key = { it.id }) { post ->
+                        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            PostCard(
+                                post = post,
+                                onClick = { onOpenPost(post) },
+                                onAuthor = {},
+                            )
+                        }
+                    }
+                    if (cursor != null) {
+                        item("tl-more") {
+                            Box(
+                                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                Alignment.Center,
+                            ) {
+                                if (loadingMore) {
+                                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                } else {
+                                    FilledTonalButton(onClick = {
+                                        if (loadingMore) return@FilledTonalButton
+                                        loadingMore = true
+                                        scope.launch {
+                                            runCatching {
+                                                api.timeline(p.username.ifBlank { profileKey }, cursor)
+                                            }.onSuccess { (list, next) ->
+                                                timeline = (timeline + list)
+                                                    .distinctBy { it.id }
+                                                cursor = next
+                                            }.onFailure { err = it.message }
+                                            loadingMore = false
+                                        }
+                                    }) { Text("加载更多") }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -243,8 +600,26 @@ fun DetailScreen(
 }
 
 @Composable
-private fun StatBlock(value: String, label: String) {
-    Column {
+private fun SectionTitle(title: String, trailing: String?) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        if (trailing != null) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                trailing,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricBlock(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleMedium)
         Text(
             label,
@@ -254,3 +629,86 @@ private fun StatBlock(value: String, label: String) {
     }
 }
 
+@Composable
+private fun MetricDivider() {
+    Box(
+        Modifier
+            .width(1.dp)
+            .height(28.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant)
+    )
+}
+
+@Composable
+private fun CharacterCard(c: Character) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        modifier = Modifier.width(190.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(130.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            c.images.firstOrNull()?.let { url ->
+                AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                c.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(
+                c.species?.takeIf { it.isNotBlank() },
+                c.gender?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!c.worldview.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    c.worldview!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 从网页版个人页的 innerText 里挑出有信息量的行。
+ * 只保留计数 / 等级 / 关系 / 返图 / 学校这类短行，正文段落一律丢掉。
+ */
+private fun pickWebFacts(text: String): List<String> {
+    val keys = listOf(
+        "关系", "扩列", "返图", "浏览", "获赞", "点赞", "等级", "Lv", "经验",
+        "学校", "认证", "加入", "天", "足迹", "名片夹",
+    )
+    return text.lineSequence()
+        .map { it.trim() }
+        .filter { it.length in 2..40 }
+        .filter { line -> keys.any { line.contains(it) } }
+        .distinct()
+        .take(10)
+        .toList()
+}

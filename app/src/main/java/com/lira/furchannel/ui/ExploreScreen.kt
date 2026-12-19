@@ -42,25 +42,35 @@ fun ExploreScreen(
     var species by remember { mutableStateOf<List<SpeciesStat>>(emptyList()) }
     var cities by remember { mutableStateOf<List<CityStat>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    // username -> avatar_url。热门与搜索结果共用，谁缺头像就往这里补，
+    // 渲染时按 username 查表覆盖，避免两个列表各自维护副本。
+    val avatarFix = remember { mutableStateMapOf<String, String>() }
     val scope = rememberCoroutineScope()
 
-    // 热门接口本身不带 avatar_url，只能按 username 回查用户资料补齐头像。
+    // 热门 / 搜索接口本身不带 avatar_url，只能按 username 回查用户资料补齐头像。
     // 分批 + 间隔，避免触发服务端 IP 限流。
     suspend fun backfillAvatars(list: List<Profile>) {
-        list.take(18).chunked(3).forEach { group ->
-            group.forEach { p ->
-                if (p.username.isBlank()) return@forEach
-                runCatching { api.user(p.username) }.getOrNull()?.let { u ->
-                    if (!u.avatar.isNullOrBlank()) {
-                        val fixed = u.avatar
-                        popular = popular.map {
-                            if (it.username == p.username) it.copy(avatar = fixed) else it
-                        }
-                    }
+        list.asSequence()
+            .filter { it.username.isNotBlank() && it.avatar.isNullOrBlank() }
+            .map { it.username }
+            .distinct()
+            .take(24)
+            .chunked(3)
+            .forEach { group ->
+                group.forEach { name ->
+                    if (avatarFix.containsKey(name)) return@forEach
+                    runCatching { api.user(name) }.getOrNull()?.avatar
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { avatarFix[name] = it }
                 }
+                delay(200)
             }
-            delay(200)
-        }
+    }
+
+    fun decorate(p: Profile): Profile {
+        if (!p.avatar.isNullOrBlank()) return p
+        val fixed = avatarFix[p.username] ?: return p
+        return p.copy(avatar = fixed)
     }
 
     LaunchedEffect(Unit) {
@@ -88,7 +98,11 @@ fun ExploreScreen(
             runCatching {
                 if (vdp?.configured == true) vdp.searchUsers(q).first else api.search(q).first
             }
-                .onSuccess { results = it }
+                .onSuccess { list ->
+                    results = list
+                    // 搜索结果同样没有头像，补一遍
+                    launch { backfillAvatars(list) }
+                }
                 .onFailure { err = it.message }
             searching = false
         }
@@ -151,8 +165,9 @@ fun ExploreScreen(
                 )
             }
             items(results, key = { "r-" + it.id.ifBlank { it.username } }) { p ->
+                val shown = decorate(p)
                 Box(Modifier.padding(horizontal = 12.dp)) {
-                    UserRow(p) { onOpenProfile(p) }
+                    UserRow(shown) { onOpenProfile(shown) }
                 }
             }
         } else if (query.isBlank()) {
@@ -165,8 +180,9 @@ fun ExploreScreen(
                     )
                 }
                 items(popular, key = { "p-" + it.id.ifBlank { it.username } }) { p ->
+                    val shown = decorate(p)
                     Box(Modifier.padding(horizontal = 12.dp)) {
-                        UserRow(p) { onOpenProfile(p) }
+                        UserRow(shown) { onOpenProfile(shown) }
                     }
                 }
             }

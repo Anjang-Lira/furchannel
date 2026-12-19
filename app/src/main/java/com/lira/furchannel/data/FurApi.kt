@@ -93,16 +93,33 @@ class FurApi(private val ctx: Context) {
         return Parser.searchUsers(get("/api/search?q=$enc&type=user&limit=20"))
     }
 
+    /**
+     * 用户资料。/api/users/{key} 只认 username，传数字 id 会 404（「用户不存在」）。
+     * 所以调用方必须先走 username，这里再兜一层 id → username 的 rescue。
+     */
     suspend fun user(idOrName: String): Profile {
         val key = java.net.URLEncoder.encode(idOrName, "UTF-8")
-        val root = get("/api/users/$key")
+        val root = get("/api/users/$key", auth = true)
         val u = root["user"]?.let { (it as? JsonObject) }
             ?: throw ApiException("没有找到这只兽兽")
         return Parser.profile(u)
     }
 
-    suspend fun today(id: String): List<TodayItem> =
-        Parser.todayItems(get("/api/today/users/$id?platform=web&limit=30"))
+    /**
+     * 号主的时间线（「今天」的个人汇总）。
+     *
+     * 关键：必须走 feed 那套解析器 —— /api/today/users/{id} 的一条记录里，
+     * 正文在 caption、图片在 image_urls/images、比例在 images[].aspect_ratio、
+     * 击爪在 paw_count，用旧的 todayItems 解析会只剩 id，于是「有图没字」。
+     */
+    suspend fun timeline(key: String, before: String? = null): Pair<List<TodayPost>, String?> {
+        val k = java.net.URLEncoder.encode(key, "UTF-8")
+        val cur = before?.let {
+            "&before_today_id=" + java.net.URLEncoder.encode(it, "UTF-8")
+        }.orEmpty()
+        val root = get("/api/today/users/$k?platform=web&limit=30$cur", auth = true)
+        return Parser.feedPosts(root) to Parser.timelineCursor(root)
+    }
 
     /** 全局「今天」流，匿名可用。游标格式未公开，只取第一页。 */
     suspend fun todayFeed(limit: Int = 12): List<TodayPost> =
@@ -113,7 +130,25 @@ class FurApi(private val ctx: Context) {
         Parser.feedPosts(get("/api/today/explore?platform=web&limit=$limit"))
 
     suspend fun relationships(id: String): List<Profile> =
-        Parser.relationships(get("/api/relationships/user/$id"))
+        Parser.relationships(get("/api/relationships/user/$id", auth = true))
+
+    /** 依次尝试 username / id / VDP 补全一份尽量完整的资料 */
+    suspend fun resolve(seed: Profile): Profile {
+        val keys = listOfNotNull(
+            seed.username.takeIf { it.isNotBlank() },
+            seed.id.takeIf { it.isNotBlank() },
+        ).distinct()
+        keys.forEach { k ->
+            runCatching { user(k) }.getOrNull()?.let {
+                return it.copy(
+                    // 有些字段个人页接口不给，用种子兜底
+                    avatar = it.avatar ?: seed.avatar,
+                    banner = it.banner ?: seed.banner,
+                )
+            }
+        }
+        return seed
+    }
 
     /** 用指定 token 校验并返回当前账号；失败抛异常。用于登录页判定"真的登上了" */
     suspend fun me(tokenOverride: String? = null): Profile {

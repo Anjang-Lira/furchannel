@@ -1,9 +1,14 @@
 package com.lira.furchannel.ui
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -17,9 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -29,6 +36,8 @@ import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
 import com.lira.furchannel.data.Vdp
+import kotlinx.coroutines.flow.collect
+import kotlin.coroutines.cancellation.CancellationException
 
 /** 四个一级目的地。全部走 M3 NavigationBar，不再有标签页 / 侧边栏那套桌面范式。 */
 private enum class Dest(val label: String, val icon: ImageVector) {
@@ -36,6 +45,13 @@ private enum class Dest(val label: String, val icon: ImageVector) {
     GATHER("聚会", Icons.Filled.Groups),
     EXPLORE("探索", Icons.Filled.Search),
     MINE("我的", Icons.Filled.Person),
+}
+
+/** 覆盖层：真实的后退栈，支持预测式返回。 */
+private sealed interface Overlay {
+    data class Post(val post: TodayPost) : Overlay
+    data class User(val key: String, val seed: Profile) : Overlay
+    data object Favs : Overlay
 }
 
 @Composable
@@ -51,23 +67,35 @@ fun AppRoot(
     val ctx = LocalContext.current
 
     var dest by rememberSaveable { mutableStateOf(Dest.HOME.name) }
-    var overlayPost by remember { mutableStateOf<TodayPost?>(null) }
-    var profile by remember { mutableStateOf<Profile?>(null) }
-    var profileKey by remember { mutableStateOf("") }
+    val stack = remember { mutableStateListOf<Overlay>() }
     var showLogin by remember { mutableStateOf(false) }
-    var showFavs by remember { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(api.loggedIn) }
     var me by remember { mutableStateOf<Profile?>(null) }
     var favVersion by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
     val snackHost = remember { SnackbarHostState() }
+
+    // 网页兜底：API 没有的字段，用登录态下的网页本身去读（只读、不点不填）
+    val probe = remember { WebProbe(ctx) }
+    DisposableEffect(Unit) { onDispose { probe.destroy() } }
 
     val openWeb: (String) -> Unit = { url ->
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
-    val openProfile: (Profile) -> Unit = {
-        profileKey = it.id.ifBlank { it.username }
-        profile = it
+    // 主页一律按 username 打开：/api/users/{数字 id} 会 404，
+    // 这正是上一版「他人主页浏览/获赞/等级都是 0」的根因。
+    val openProfile: (Profile) -> Unit = { p ->
+        stack.add(Overlay.User(p.username.ifBlank { p.id }, p))
+    }
+    val openPost: (TodayPost) -> Unit = { stack.add(Overlay.Post(it)) }
+
+    fun popOverlay() {
+        if (showLogin) {
+            showLogin = false
+        } else if (stack.isNotEmpty()) {
+            stack.removeAt(stack.lastIndex)
+        }
     }
 
     LaunchedEffect(deepLink) {
@@ -100,11 +128,18 @@ fun AppRoot(
         }
     }
 
-    BackHandler(enabled = overlayPost != null || profile != null || showFavs) {
-        when {
-            overlayPost != null -> overlayPost = null
-            profile != null -> profile = null
-            showFavs -> showFavs = false
+    /**
+     * 预测式返回：手势进行中把当前覆盖层跟着缩小 / 右移，
+     * 松手取消就弹回，真正返回才出栈。
+     */
+    PredictiveBackHandler(enabled = showLogin || stack.isNotEmpty()) { progress ->
+        try {
+            progress.collect { backProgress = it.progress.coerceIn(0f, 1f) }
+            popOverlay()
+        } catch (e: CancellationException) {
+            throw e
+        } finally {
+            backProgress = 0f
         }
     }
 
@@ -138,7 +173,7 @@ fun AppRoot(
                         api = api,
                         vdp = vdp,
                         onOpenProfile = openProfile,
-                        onOpenPost = { overlayPost = it },
+                        onOpenPost = openPost,
                     )
 
                     Dest.GATHER -> GatheringScreen(
@@ -170,66 +205,108 @@ fun AppRoot(
                             me = null
                         },
                         onOpen = openProfile,
-                        onOpenFavs = { showFavs = true },
+                        onOpenFavs = { stack.add(Overlay.Favs) },
                         onOpenWeb = openWeb,
                         onMessage = { message = it },
                     )
                 }
             }
         }
+
+        // 不可见的网页读取宿主：1dp、全透明，只在需要兜底时载入页面
+        AndroidView(
+            factory = { probe.create() },
+            modifier = Modifier.size(1.dp),
+        )
     }
 
-    /* ---------------- 全屏覆盖层 ---------------- */
+    /* ---------------- 覆盖层 ---------------- */
 
-    overlayPost?.let { p ->
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            PostDetailScreen(
-                api = api,
-                vdp = vdp,
-                post = p,
-                onBack = { overlayPost = null },
-                onOpenProfile = { u -> overlayPost = null; openProfile(u) },
-                onOpenPost = { np -> overlayPost = np },
-            )
-        }
-    }
+    val top = stack.lastOrNull()
+    if (top != null) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = backProgress
+                    if (p > 0f) {
+                        scaleX = 1f - 0.05f * p
+                        scaleY = 1f - 0.05f * p
+                        translationX = 56.dp.toPx() * p
+                        alpha = 1f - 0.35f * p
+                    }
+                },
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            AnimatedContent(
+                targetState = top,
+                transitionSpec = {
+                    (slideInHorizontally { it / 5 } + fadeIn()) togetherWith
+                        (slideOutHorizontally { it / 5 } + fadeOut())
+                },
+                label = "overlay",
+            ) { shown ->
+                when (shown) {
+                    is Overlay.Post -> PostDetailScreen(
+                        api = api,
+                        vdp = vdp,
+                        post = shown.post,
+                        onBack = { popOverlay() },
+                        onOpenProfile = { u ->
+                            stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
+                        },
+                        onOpenPost = { np -> stack.add(Overlay.Post(np)) },
+                    )
 
-    profile?.let { shown ->
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            DetailScreen(
-                api = api,
-                seed = shown,
-                profileKey = profileKey,
-                loggedIn = loggedIn,
-                isFav = favs.contains(shown.username),
-                onToggleFav = { p -> favs.toggle(p); favVersion++ },
-                onBack = { profile = null },
-                onLogin = { showLogin = true },
-            )
-        }
-    }
+                    is Overlay.User -> DetailScreen(
+                        api = api,
+                        seed = shown.seed,
+                        profileKey = shown.key,
+                        loggedIn = loggedIn,
+                        isFav = favs.contains(shown.seed.username),
+                        onToggleFav = { p -> favs.toggle(p); favVersion++ },
+                        onBack = { popOverlay() },
+                        onLogin = { showLogin = true },
+                        onOpenPost = { np -> stack.add(Overlay.Post(np)) },
+                        onOpenWeb = openWeb,
+                        onReadWeb = { url -> probe.read(url) },
+                    )
 
-    if (showFavs) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            FavoritesScreen(
-                favs = favs,
-                version = favVersion,
-                onBack = { showFavs = false },
-                onOpen = { showFavs = false; openProfile(it) },
-            )
+                    Overlay.Favs -> FavoritesScreen(
+                        favs = favs,
+                        version = favVersion,
+                        onBack = { popOverlay() },
+                        onOpen = { p -> stack.add(Overlay.User(p.username.ifBlank { p.id }, p)) },
+                    )
+                }
+            }
         }
     }
 
     if (showLogin) {
-        LoginScreen(
-            api = api,
-            onDone = {
-                loggedIn = it
-                me = null
-                showLogin = false
-            },
-            onCancel = { showLogin = false },
-        )
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = backProgress
+                    if (p > 0f) {
+                        scaleX = 1f - 0.05f * p
+                        scaleY = 1f - 0.05f * p
+                        alpha = 1f - 0.35f * p
+                    }
+                },
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            LoginScreen(
+                api = api,
+                onDone = {
+                    loggedIn = it
+                    me = null
+                    showLogin = false
+                },
+                onCancel = { showLogin = false },
+            )
+        }
     }
 }
 
@@ -297,7 +374,7 @@ internal fun Avatar(url: String?, size: Dp) {
     Box(
         Modifier
             .size(size)
-            .clip(if (size <= 32.dp) CircleShape else MaterialTheme.shapes.medium)
+            .clip(CircleShape)
             .background(
                 Brush.linearGradient(
                     listOf(

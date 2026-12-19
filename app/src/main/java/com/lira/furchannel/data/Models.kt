@@ -34,6 +34,9 @@ data class Character(
     val id: String,
     val name: String,
     val gender: String?,
+    val species: String? = null,
+    val images: List<String> = emptyList(),
+    val worldview: String? = null,
 )
 
 data class SocialLink(val name: String, val url: String)
@@ -59,6 +62,12 @@ data class Profile(
     val level: Int = 0,
     val verified: Boolean = false,
     val createdAt: String? = null,
+    /** 扩列信誉等级（官方主页的「扩列」区块） */
+    val contactLevel: Int = 0,
+    /** 扩列按钮状态文案，例如「登录后才能扩列」「已扩列」 */
+    val contactState: String = "",
+    val contactCanRequest: Boolean = false,
+    val hasContacted: Boolean = false,
 ) {
     val displayName: String get() = nickname.ifBlank { username }
 }
@@ -135,6 +144,9 @@ object Parser {
                     id = it["id"].str() ?: "",
                     name = it["name"].str() ?: "未命名",
                     gender = it["gender"].str(),
+                    species = it["species"].str(),
+                    images = it["images"].strList(),
+                    worldview = it["worldview"].str(),
                 )
             },
             socials = socials,
@@ -148,6 +160,12 @@ object Parser {
             level = e["platform_level"].int(),
             verified = e["is_verified"].bool(),
             createdAt = e["created_at"].str(),
+            contactLevel = e["contact_reputation_level"].int(),
+            contactState = e["contact_request"].obj()?.get("message").str()
+                ?: e["contact_request"].obj()?.get("button_text").str()
+                ?: "",
+            contactCanRequest = e["contact_request"].obj()?.get("can_request").bool() == true,
+            hasContacted = e["has_completed_contact"].bool(),
         )
     }
 
@@ -233,8 +251,18 @@ object Parser {
         }
     }
 
-    /** links.topics[] → 话题圈 */
-    private fun parseTopics(links: JsonObject?): List<Topic> =
+    /**
+     * 个人时间线的游标：/api/today/users/{id} 用 data.next_before_today_id 翻页。
+     * 返回 null 表示没有更多了。
+     */
+    fun timelineCursor(root: JsonObject): String? {
+        val data = root["data"].obj() ?: root
+        val cursor = data["next_before_today_id"].str() ?: root["next_before_today_id"].str()
+        val hasMore = data["has_more"].bool() || root["has_more"].bool()
+        return if (hasMore && !cursor.isNullOrBlank()) cursor else null
+    }
+
+    /** links.topics[] → 话题圈 */    private fun parseTopics(links: JsonObject?): List<Topic> =
         links?.get("topics").arr().mapNotNull { it.obj() }.mapNotNull { t ->
             val name = t["name"].str() ?: t["slug"].str() ?: return@mapNotNull null
             Topic(name, t["today_count"].int())
