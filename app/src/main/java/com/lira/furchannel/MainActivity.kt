@@ -35,8 +35,16 @@ class MainActivity : ComponentActivity() {
             val ctx = LocalContext.current.applicationContext
             val prefs = remember { ctx.getSharedPreferences("furcard", MODE_PRIVATE) }
             var dynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", true)) }
+            var themeMode by remember {
+                mutableStateOf(prefs.getString("theme_mode", "system") ?: "system")
+            }
+            val dark = when (themeMode) {
+                "light" -> false
+                "dark" -> true
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
 
-            FurCardTheme(dynamic = dynamicColor) {
+            FurCardTheme(dark = dark, dynamic = dynamicColor) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -52,6 +60,11 @@ class MainActivity : ComponentActivity() {
                         onToggleDynamic = { on ->
                             dynamicColor = on
                             prefs.edit().putBoolean("dynamic_color", on).apply()
+                        },
+                        themeMode = themeMode,
+                        onThemeMode = { mode ->
+                            themeMode = mode
+                            prefs.edit().putString("theme_mode", mode).apply()
                         },
                         deepLink = pendingLink,
                         onDeepLinkHandled = { pendingLink = null },

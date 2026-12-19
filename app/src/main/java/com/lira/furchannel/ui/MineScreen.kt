@@ -10,11 +10,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
-import com.lira.furchannel.data.Vdp
 import kotlinx.coroutines.launch
 
 /**
@@ -36,18 +36,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun MineScreen(
     api: FurApi,
-    vdp: Vdp?,
     loggedIn: Boolean,
     me: Profile?,
     onMeLoaded: (Profile) -> Unit,
     favCount: Int,
-    dynamicColor: Boolean,
-    onToggleDynamic: (Boolean) -> Unit,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onOpen: (Profile) -> Unit,
     onOpenFavs: () -> Unit,
-    onOpenWeb: (String) -> Unit,
+    onOpenRandom: () -> Unit,
+    onOpenHeat: () -> Unit,
+    onOpenSettings: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -205,19 +204,6 @@ fun MineScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column {
-                    // 动态取色
-                    ListItem(
-                        headlineContent = { Text("动态取色") },
-                        supportingContent = { Text("跟随系统壁纸生成配色（Android 12+）") },
-                        trailingContent = {
-                            Switch(checked = dynamicColor, onCheckedChange = onToggleDynamic)
-                        },
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    )
-
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-
-                    // 收藏
                     ListItem(
                         headlineContent = { Text("收藏的兽兽") },
                         supportingContent = { Text("$favCount 只") },
@@ -229,44 +215,34 @@ fun MineScreen(
 
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 
-                    // 离线缓存
                     ListItem(
-                        headlineContent = { Text("清除离线缓存") },
-                        supportingContent = { Text("断网时用来显示上次的今天流") },
-                        leadingContent = { Icon(Icons.Filled.DeleteOutline, null) },
-                        modifier = Modifier.clickable {
-                            api.clearCache()
-                            onMessage("离线缓存已清除")
-                        },
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    )
-
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-
-                    // 开放平台
-                    ListItem(
-                        headlineContent = { Text("开放平台") },
-                        supportingContent = {
-                            Text(
-                                if (vdp?.configured == true) "密钥已就绪，聚会与热门数据可用"
-                                else "未配置密钥，聚会 / 热门不可用"
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Filled.Key, null) },
+                        headlineContent = { Text("随机吸兽") },
+                        supportingContent = { Text("从今天流与探索图墙里随机抽一条") },
+                        leadingContent = { Icon(Icons.Filled.Shuffle, null) },
                         trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                        modifier = Modifier.clickable {
-                            onOpenWeb("https://developer.vds.pub")
-                        },
+                        modifier = Modifier.clickable(onClick = onOpenRandom),
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     )
 
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 
-                    // 官网
                     ListItem(
-                        headlineContent = { Text("打开兽频道网页版") },
-                        leadingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                        modifier = Modifier.clickable { onOpenWeb(FurApi.SITE) },
+                        headlineContent = { Text("发帖热力图") },
+                        supportingContent = { Text("最近 52 周的产粮节奏") },
+                        leadingContent = { Icon(Icons.Filled.Timeline, null) },
+                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                        modifier = Modifier.clickable(onClick = onOpenHeat),
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
+
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+
+                    ListItem(
+                        headlineContent = { Text("设置") },
+                        supportingContent = { Text("个性化 · 缓存 · 扩展 · 关于") },
+                        leadingContent = { Icon(Icons.Filled.Settings, null) },
+                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                        modifier = Modifier.clickable(onClick = onOpenSettings),
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     )
                 }

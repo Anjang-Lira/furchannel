@@ -63,6 +63,9 @@ private sealed interface Overlay {
     data class Post(val post: TodayPost, val origin: Offset? = null) : Overlay
     data class User(val key: String, val seed: Profile) : Overlay
     data object Favs : Overlay
+    data object Random : Overlay
+    data object Heat : Overlay
+    data object Settings : Overlay
 }
 
 @Composable
@@ -72,6 +75,8 @@ fun AppRoot(
     vdp: Vdp? = null,
     dynamicColor: Boolean = true,
     onToggleDynamic: (Boolean) -> Unit = {},
+    themeMode: String = "system",
+    onThemeMode: (String) -> Unit = {},
     deepLink: Uri? = null,
     onDeepLinkHandled: () -> Unit = {},
 ) {
@@ -174,6 +179,7 @@ fun AppRoot(
                     vdp = vdp,
                     onOpenProfile = openProfile,
                     onOpenPost = openPost,
+                    onRandom = { stack.add(Overlay.Random) },
                 )
 
                 Dest.GATHER -> GatheringScreen(
@@ -191,13 +197,10 @@ fun AppRoot(
 
                 Dest.MINE -> MineScreen(
                     api = api,
-                    vdp = vdp,
                     loggedIn = loggedIn,
                     me = me,
                     onMeLoaded = { me = it },
                     favCount = favs.count(),
-                    dynamicColor = dynamicColor,
-                    onToggleDynamic = onToggleDynamic,
                     onLogin = { showLogin = true },
                     onLogout = {
                         api.token = null
@@ -206,7 +209,9 @@ fun AppRoot(
                     },
                     onOpen = openProfile,
                     onOpenFavs = { stack.add(Overlay.Favs) },
-                    onOpenWeb = openWeb,
+                    onOpenRandom = { stack.add(Overlay.Random) },
+                    onOpenHeat = { stack.add(Overlay.Heat) },
+                    onOpenSettings = { stack.add(Overlay.Settings) },
                     onMessage = { message = it },
                 )
             }
@@ -239,6 +244,36 @@ fun AppRoot(
                     onOpenPost = openPost,
                     onOpenWeb = openWeb,
                     onReadWeb = { url -> probe.read(url) },
+                )
+
+                Overlay.Random -> RandomScreen(
+                    api = api,
+                    onBack = { popOverlay() },
+                    onOpenPost = openPost,
+                    onOpenProfile = { p -> stack.add(Overlay.User(p.username.ifBlank { p.id }, p)) },
+                )
+
+                Overlay.Heat -> HeatmapScreen(
+                    api = api,
+                    username = me?.username?.takeIf { it.isNotBlank() },
+                    onBack = { popOverlay() },
+                    onLogin = { showLogin = true },
+                )
+
+                Overlay.Settings -> SettingsScreen(
+                    api = api,
+                    vdp = vdp,
+                    dynamicColor = dynamicColor,
+                    onToggleDynamic = onToggleDynamic,
+                    themeMode = themeMode,
+                    onThemeMode = onThemeMode,
+                    favCount = favs.count(),
+                    onBack = { popOverlay() },
+                    onOpenFavs = { stack.add(Overlay.Favs) },
+                    onOpenRandom = { stack.add(Overlay.Random) },
+                    onOpenHeat = { stack.add(Overlay.Heat) },
+                    onOpenWeb = openWeb,
+                    onMessage = { message = it },
                 )
 
                 Overlay.Favs -> FavoritesScreen(

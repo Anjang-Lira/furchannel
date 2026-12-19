@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -42,6 +43,7 @@ fun TodayScreen(
     vdp: Vdp? = null,
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost, Rect?) -> Unit,
+    onRandom: () -> Unit = {},
 ) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -83,6 +85,9 @@ fun TodayScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("今天", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = onRandom) {
+                Icon(Icons.Filled.Shuffle, "随机吸兽", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             IconButton(onClick = { if (!refreshing) scope.launch { load(true) } }) {
                 Icon(Icons.Filled.Refresh, "刷新", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

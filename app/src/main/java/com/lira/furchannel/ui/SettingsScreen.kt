@@ -1,0 +1,575 @@
+package com.lira.furchannel.ui
+
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.lira.furchannel.BuildConfig
+import com.lira.furchannel.data.FurApi
+import com.lira.furchannel.data.Vdp
+import java.io.File
+
+/** 设置内部的小页面（一级设置 → 细分） */
+private enum class SettingPage { ROOT, PERSONAL, CACHE, EXTRAS, ABOUT }
+
+/**
+ * 设置：个性化 / 缓存 / 扩展 / 关于 四个细分页。
+ * 扩展页现在只有占位 —— 先把入口和开关的样子定下来，之后往里塞真正的可选功能。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    api: FurApi,
+    vdp: Vdp?,
+    dynamicColor: Boolean,
+    onToggleDynamic: (Boolean) -> Unit,
+    themeMode: String,
+    onThemeMode: (String) -> Unit,
+    favCount: Int,
+    onBack: () -> Unit,
+    onOpenFavs: () -> Unit,
+    onOpenRandom: () -> Unit,
+    onOpenHeat: () -> Unit,
+    onOpenWeb: (String) -> Unit,
+    onMessage: (String) -> Unit,
+) {
+    var page by remember { mutableStateOf(SettingPage.ROOT) }
+    val ctx = LocalContext.current
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { if (page == SettingPage.ROOT) onBack() else page = SettingPage.ROOT }) {
+                Icon(Icons.Filled.ArrowBack, "返回")
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                when (page) {
+                    SettingPage.ROOT -> "设置"
+                    SettingPage.PERSONAL -> "个性化"
+                    SettingPage.CACHE -> "缓存"
+                    SettingPage.EXTRAS -> "扩展"
+                    SettingPage.ABOUT -> "关于"
+                },
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
+
+        when (page) {
+            SettingPage.ROOT -> RootPage(
+                dynamicColor = dynamicColor,
+                themeMode = themeMode,
+                favCount = favCount,
+                cacheSize = remember { cacheSizeText(ctx) },
+                onNavigate = { page = it },
+                onOpenFavs = onOpenFavs,
+                onOpenRandom = onOpenRandom,
+                onOpenHeat = onOpenHeat,
+            )
+
+            SettingPage.PERSONAL -> PersonalPage(
+                dynamicColor = dynamicColor,
+                onToggleDynamic = onToggleDynamic,
+                themeMode = themeMode,
+                onThemeMode = onThemeMode,
+            )
+
+            SettingPage.CACHE -> CachePage(
+                cacheSize = cacheSizeText(ctx),
+                onClearOffline = {
+                    api.clearCache()
+                    onMessage("离线缓存已清除")
+                },
+                onClearImages = {
+                    runCatching { coil.Coil.imageLoader(ctx).diskCache?.clear() }
+                    onMessage("图片缓存已清除")
+                },
+            )
+
+            SettingPage.EXTRAS -> ExtrasPage()
+
+            SettingPage.ABOUT -> AboutPage(
+                vdp = vdp,
+                onOpenWeb = onOpenWeb,
+                signingHash = remember { signingHash(ctx) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RootPage(
+    dynamicColor: Boolean,
+    themeMode: String,
+    favCount: Int,
+    cacheSize: String,
+    onNavigate: (SettingPage) -> Unit,
+    onOpenFavs: () -> Unit,
+    onOpenRandom: () -> Unit,
+    onOpenHeat: () -> Unit,
+) {
+    val groupColor = MaterialTheme.colorScheme.surfaceContainerLow
+    LazyListScaffold {
+        item {
+            SectionCard("内容", groupColor) {
+                ListItem(
+                    headlineContent = { Text("收藏的兽兽") },
+                    supportingContent = { Text("$favCount 只") },
+                    leadingContent = { Icon(Icons.Filled.Bookmark, null) },
+                    trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                    modifier = Modifier.clickable(onClick = onOpenFavs),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("随机吸兽") },
+                    supportingContent = { Text("从今天流与探索图墙里随机抽一条") },
+                    leadingContent = { Icon(Icons.Filled.Shuffle, null) },
+                    trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                    modifier = Modifier.clickable(onClick = onOpenRandom),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("发帖热力图") },
+                    supportingContent = { Text("最近 52 周的产粮节奏") },
+                    leadingContent = { Icon(Icons.Filled.Timeline, null) },
+                    trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                    modifier = Modifier.clickable(onClick = onOpenHeat),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("扩展") },
+                    supportingContent = { Text("可选开关的实验功能，正在搭架子") },
+                    leadingContent = { Icon(Icons.Filled.Extension, null) },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Badge(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
+                                Text("即将开放", modifier = Modifier.padding(horizontal = 6.dp))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Filled.ChevronRight, null)
+                        }
+                    },
+                    modifier = Modifier.clickable { onNavigate(SettingPage.EXTRAS) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+
+        item {
+            SectionCard("外观与存储", groupColor) {
+                ListItem(
+                    headlineContent = { Text("个性化") },
+                    supportingContent = {
+                        Text(
+                            buildString {
+                                append("动态取色 ")
+                                append(if (dynamicColor) "开" else "关")
+                                append(" · ")
+                                append(
+                                    when (themeMode) {
+                                        "light" -> "浅色"
+                                        "dark" -> "深色"
+                                        else -> "跟随系统"
+                                    }
+                                )
+                            },
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.Palette, null) },
+                    trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                    modifier = Modifier.clickable { onNavigate(SettingPage.PERSONAL) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("缓存") },
+                    supportingContent = { Text("离线数据 $cacheSize") },
+                    leadingContent = { Icon(Icons.Filled.Cached, null) },
+                    trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                    modifier = Modifier.clickable { onNavigate(SettingPage.CACHE) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("关于") },
+                    supportingContent = { Text("版本 ${BuildConfig.VERSION_NAME} · 只读客户端") },
+                    leadingContent = { Icon(Icons.Filled.Info, null) },
+                    trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                    modifier = Modifier.clickable { onNavigate(SettingPage.ABOUT) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonalPage(
+    dynamicColor: Boolean,
+    onToggleDynamic: (Boolean) -> Unit,
+    themeMode: String,
+    onThemeMode: (String) -> Unit,
+) {
+    val groupColor = MaterialTheme.colorScheme.surfaceContainerLow
+    LazyListScaffold {
+        item {
+            SectionCard("配色", groupColor) {
+                ListItem(
+                    headlineContent = { Text("动态取色") },
+                    supportingContent = { Text("跟随系统壁纸生成配色，Android 12 及以上") },
+                    leadingContent = { Icon(Icons.Filled.Brush, null) },
+                    trailingContent = {
+                        Switch(checked = dynamicColor, onCheckedChange = onToggleDynamic)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+        item {
+            Card(
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = groupColor),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    Text(
+                        "主题模式",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
+                    )
+                    listOf(
+                        "system" to "跟随系统",
+                        "light" to "浅色",
+                        "dark" to "深色",
+                    ).forEach { (key, label) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onThemeMode(key) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = themeMode == key, onClick = { onThemeMode(key) })
+                            Spacer(Modifier.width(10.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text(
+                "关掉动态取色后用内置的琥珀色兜底配色；图标配色由 monochrome 图层跟随取色。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CachePage(
+    cacheSize: String,
+    onClearOffline: () -> Unit,
+    onClearImages: () -> Unit,
+) {
+    val groupColor = MaterialTheme.colorScheme.surfaceContainerLow
+    LazyListScaffold {
+        item {
+            SectionCard("离线数据", groupColor) {
+                ListItem(
+                    headlineContent = { Text("已占用") },
+                    supportingContent = { Text("$cacheSize · 今天流、时间线、详情的响应体") },
+                    leadingContent = { Icon(Icons.Filled.Cached, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("清除离线缓存") },
+                    supportingContent = { Text("清掉后断网时就没有上次的内容可看") },
+                    leadingContent = { Icon(Icons.Filled.DeleteOutline, null) },
+                    modifier = Modifier.clickable(onClick = onClearOffline),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+        item {
+            SectionCard("图片", groupColor) {
+                ListItem(
+                    headlineContent = { Text("清除图片缓存") },
+                    supportingContent = { Text("Coil 落盘的缩略图与原图") },
+                    leadingContent = { Icon(Icons.Filled.DeleteOutline, null) },
+                    modifier = Modifier.clickable(onClick = onClearImages),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+/** 扩展：先把架子立起来，开关全部禁用，等真功能进来再逐个点亮 */
+@Composable
+private fun ExtrasPage() {
+    val planned = listOf(
+        Triple("离线全量包裹", "把收藏、时间线与原图打包成可导出的 zip", Icons.Filled.Cached),
+        Triple("数据看板", "聚会场次、物种分布、热门城市与活跃作者", Icons.Filled.Timeline),
+        Triple("扩展关系视图", "从扩列关系推导的关系网", Icons.Filled.Extension),
+        Triple("长按保存原图", "直取 image_urls 原图存进相册", Icons.Filled.Bookmark),
+    )
+    val groupColor = MaterialTheme.colorScheme.surfaceContainerLow
+    LazyListScaffold {
+        item {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "扩展还没上线",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "这一页是空架子：以后每个扩展都能单独开或关，只在你打开时才拉数据、才占空间。现在先让你看看它会长什么样。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+        }
+        item {
+            SectionCard("计划中的扩展", groupColor) {
+                planned.forEachIndexed { i, (title, desc, icon) ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ListItem(
+                        headlineContent = { Text(title) },
+                        supportingContent = { Text(desc) },
+                        leadingContent = { Icon(icon, null) },
+                        trailingContent = {
+                            Switch(checked = false, onCheckedChange = null, enabled = false)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+            }
+        }
+        item {
+            Text(
+                "扩展框架会做成「模块 + 开关」：关掉的模块不注册界面、不发请求。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutPage(
+    vdp: Vdp?,
+    onOpenWeb: (String) -> Unit,
+    signingHash: String,
+) {
+    val groupColor = MaterialTheme.colorScheme.surfaceContainerLow
+    LazyListScaffold {
+        item {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Extension, null,
+                        Modifier.size(30.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("兽名片", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）· 第三方只读客户端",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            SectionCard("构建", groupColor) {
+                InfoRow("包名", BuildConfig.APPLICATION_ID)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                InfoRow("签名证书", signingHash)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                InfoRow("目标平台", "minSdk 26 / targetSdk 36")
+            }
+        }
+        item {
+            SectionCard("数据与许可", groupColor) {
+                ListItem(
+                    headlineContent = { Text("数据来自兽频道 fursuit.tv") },
+                    supportingContent = {
+                        Text("本应用只读：不代发内容、不代点、不代填表。授权来自网站条款与 VDS 开放平台。")
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("开放平台密钥") },
+                    supportingContent = {
+                        Text(if (vdp?.configured == true) "已内置，聚会与热门数据可用" else "未配置")
+                    },
+                    leadingContent = { Icon(Icons.Filled.Key, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+        item {
+            SectionCard("链接", groupColor) {
+                ListItem(
+                    headlineContent = { Text("兽频道网页版") },
+                    leadingContent = { Icon(Icons.Filled.OpenInNew, null) },
+                    modifier = Modifier.clickable { onOpenWeb(FurApi.SITE) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("源码仓库") },
+                    leadingContent = { Icon(Icons.Filled.OpenInNew, null) },
+                    modifier = Modifier.clickable { onOpenWeb("https://github.com/Anjang-Lira/furchannel") },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+        item {
+            Text(
+                "感谢 Kotlin、Jetpack Compose、Coil、OkHttp。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(
+    title: String,
+    color: Color,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = color),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp),
+            )
+            content()
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(96.dp),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun LazyListScaffold(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    androidx.compose.foundation.lazy.LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
+}
+
+private fun cacheSizeText(ctx: Context): String {
+    val dir = File(ctx.filesDir, "http-cache")
+    val bytes = runCatching {
+        dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }.getOrDefault(0L)
+    val kb = bytes / 1024.0
+    return when {
+        bytes <= 0L -> "0 KB"
+        kb < 1024 -> "%.0f KB".format(kb)
+        else -> "%.1f MB".format(kb / 1024.0)
+    }
+}
+
+private fun signingHash(ctx: Context): String = runCatching {
+    @Suppress("DEPRECATION")
+    val info = ctx.packageManager.getPackageInfo(
+        ctx.packageName,
+        PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES,
+    )
+    val sig = info.signingInfo?.apkContentsSigners?.firstOrNull()
+        ?: info.signatures?.firstOrNull()
+        ?: return@runCatching "未知"
+    val md = java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+    md.take(8).joinToString(":") { "%02X".format(it) } + "…"
+}.getOrDefault("未知")
