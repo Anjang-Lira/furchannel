@@ -83,6 +83,31 @@ data class TodayItem(
 /** 话题圈（官方详情页的「@绘画 3个话题圈」） */
 data class Topic(val name: String, val count: Int)
 
+/* ---------- @ 提及（搜人 / 话题圈 / 聚会） ---------- */
+
+data class MentionUser(
+    val id: String = "",
+    val username: String = "",
+    val name: String = "",
+    val avatar: String? = null,
+)
+
+data class MentionTopic(val name: String, val slug: String = "", val count: Int = 0)
+
+data class MentionGathering(
+    val id: String = "",
+    val title: String = "",
+    val date: String? = null,
+    val city: String? = null,
+)
+
+data class Mentions(
+    val users: List<MentionUser> = emptyList(),
+    val topics: List<MentionTopic> = emptyList(),
+    val gatherings: List<MentionGathering> = emptyList(),
+    val recent: List<MentionGathering> = emptyList(),
+)
+
 /** 全局「今天」流的一条动态 */
 data class TodayPost(
     val id: String,
@@ -99,9 +124,43 @@ data class TodayPost(
     val topics: List<Topic> = emptyList(),
     /** 网页版卡片的 data-today-id 用的是 uuid，接口 today_id 是数字，合并时靠它对齐 */
     val uuid: String = "",
+    /** 这条 @ 了谁 / 哪个聚会（编辑回填用，服务端详情里带 links） */
+    val mentionUsers: List<MentionUser> = emptyList(),
+    val mentionGathering: MentionGathering? = null,
 )
 
 object Parser {
+
+    /** GET /api/today/mentions 的 data：{users, topics, gatherings, recent_gatherings} */
+    fun mentions(root: JsonObject): Mentions {
+        val d = root["data"].obj() ?: root
+        fun g(e: JsonObject) = MentionGathering(
+            id = e["id"].str().orEmpty(),
+            title = e["title"].str() ?: e["name"].str().orEmpty(),
+            date = e["event_date"].str() ?: e["date"].str(),
+            city = e["location_city"].str() ?: e["city"].str(),
+        )
+        return Mentions(
+            users = d["users"].arr().mapNotNull { it.obj() }.map { e ->
+                MentionUser(
+                    id = e["id"].str().orEmpty(),
+                    username = e["username"].str().orEmpty(),
+                    name = e["display_name"].str() ?: e["nickname"].str()
+                        ?: e["username"].str().orEmpty(),
+                    avatar = e["avatar_url"].str() ?: e["avatar"].str(),
+                )
+            }.filter { it.username.isNotBlank() },
+            topics = d["topics"].arr().mapNotNull { it.obj() }.map { e ->
+                MentionTopic(
+                    name = e["name"].str() ?: e["title"].str().orEmpty(),
+                    slug = e["slug"].str() ?: e["topic_slug"].str().orEmpty(),
+                    count = e["today_count"].int(),
+                )
+            }.filter { it.name.isNotBlank() },
+            gatherings = d["gatherings"].arr().mapNotNull { it.obj() }.map(::g),
+            recent = d["recent_gatherings"].arr().mapNotNull { it.obj() }.map(::g),
+        )
+    }
 
     fun profile(e: JsonObject): Profile {
         val socials = buildList {
@@ -242,6 +301,32 @@ object Parser {
             }
             ?: 1f
 
+        val links = o["links"].obj()
+        val linkTopics = links?.get("topics").arr().mapNotNull { it.obj() }.map { e ->
+            MentionTopic(
+                name = e["name"].str().orEmpty(),
+                slug = e["slug"].str().orEmpty(),
+                count = e["today_count"].int(),
+            )
+        }.filter { it.name.isNotBlank() }
+        val linkUsers = links?.get("users").arr().mapNotNull { it.obj() }.mapNotNull { e ->
+            val un = e["username"].str() ?: return@mapNotNull null
+            MentionUser(
+                id = e["id"].str().orEmpty(),
+                username = un,
+                name = e["nickname"].str() ?: e["display_name"].str() ?: un,
+                avatar = e["avatar_url"].str(),
+            )
+        }
+        val linkGathering = links?.get("gathering").obj()?.let { e ->
+            MentionGathering(
+                id = e["id"].str().orEmpty(),
+                title = e["title"].str() ?: e["name"].str().orEmpty(),
+                date = e["event_date"].str(),
+                city = e["location_city"].str(),
+            )
+        }
+
         return TodayPost(
             id = id,
             // feed 的 todays 分支字段叫 uuid，feed_items 分支叫 today_uuid
@@ -259,6 +344,8 @@ object Parser {
             date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
             aspect = ratio.coerceIn(0.55f, 1.8f),
             topics = parseTopics(o["links"].obj()),
+            mentionUsers = linkUsers,
+            mentionGathering = linkGathering,
         )
     }
 
@@ -315,6 +402,32 @@ object Parser {
         val id = (o["today_id"] ?: o["id"])?.str() ?: return null
         val author = o["author"].obj() ?: o["user"].obj()
         val metrics = o["metrics"].obj()
+        val links = o["links"].obj()
+        val linkTopics = links?.get("topics").arr().mapNotNull { it.obj() }.map { e ->
+            MentionTopic(
+                name = e["name"].str().orEmpty(),
+                slug = e["slug"].str().orEmpty(),
+                count = e["today_count"].int(),
+            )
+        }.filter { it.name.isNotBlank() }
+        val linkUsers = links?.get("users").arr().mapNotNull { it.obj() }.mapNotNull { e ->
+            val un = e["username"].str() ?: return@mapNotNull null
+            MentionUser(
+                id = e["id"].str().orEmpty(),
+                username = un,
+                name = e["nickname"].str() ?: e["display_name"].str() ?: un,
+                avatar = e["avatar_url"].str(),
+            )
+        }
+        val linkGathering = links?.get("gathering").obj()?.let { e ->
+            MentionGathering(
+                id = e["id"].str().orEmpty(),
+                title = e["title"].str() ?: e["name"].str().orEmpty(),
+                date = e["event_date"].str(),
+                city = e["location_city"].str(),
+            )
+        }
+
         return TodayPost(
             id = id,
             text = o["caption"].str() ?: "",
@@ -330,6 +443,8 @@ object Parser {
             date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
             aspect = aspectOf(o),
             topics = parseTopics(o["links"].obj()),
+            mentionUsers = linkUsers,
+            mentionGathering = linkGathering,
         )
     }
 

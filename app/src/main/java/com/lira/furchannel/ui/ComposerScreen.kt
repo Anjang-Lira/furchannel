@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +29,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.lira.furchannel.data.FurApi
+import com.lira.furchannel.data.MentionGathering
+import com.lira.furchannel.data.MentionTopic
+import com.lira.furchannel.data.MentionUser
+import com.lira.furchannel.data.Mentions
 import com.lira.furchannel.data.TodayPost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -74,6 +80,33 @@ fun ComposerScreen(
     var allowShot by remember { mutableStateOf(true) }
     var watermark by remember { mutableStateOf(false) }
 
+    /* ---------- @ 提及：人 / 话题圈 / 聚会 ---------- */
+    var query by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<Mentions?>(null) }
+    var finding by remember { mutableStateOf(false) }
+    var mentionErr by remember { mutableStateOf<String?>(null) }
+    val selUsers = remember { mutableStateListOf<MentionUser>() }
+    val selTopics = remember { mutableStateListOf<MentionTopic>() }
+    var selGathering by remember { mutableStateOf<MentionGathering?>(null) }
+
+    // 编辑模式回填已有的 @ 与话题圈
+    LaunchedEffect(Unit) {
+        val init = initial ?: return@LaunchedEffect
+        selUsers.addAll(init.mentionUsers.take(10))
+        selTopics.addAll(init.topics.take(3).map { MentionTopic(it.name, it.name, it.count) })
+        selGathering = init.mentionGathering
+    }
+
+    // 输入停顿 300ms 后搜一次
+    LaunchedEffect(query) {
+        kotlinx.coroutines.delay(300)
+        finding = true
+        runCatching { api.mentions(query.trim()) }
+            .onSuccess { found = it; mentionErr = null }
+            .onFailure { mentionErr = it.message }
+        finding = false
+    }
+
     var busy by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -116,6 +149,9 @@ fun ComposerScreen(
                         allowOriginalSave = allowOriginal,
                         allowScreenshot = allowShot,
                         watermark = watermark,
+                        topics = selTopics.map { it.name },
+                        userIds = selUsers.map { it.id.ifBlank { it.username } },
+                        gatheringId = selGathering?.id,
                     )
                 } else {
                     api.publishToday(
@@ -125,6 +161,9 @@ fun ComposerScreen(
                         allowOriginalSave = allowOriginal,
                         allowScreenshot = allowShot,
                         watermark = watermark,
+                        topics = selTopics.map { it.name },
+                        userIds = selUsers.map { it.id.ifBlank { it.username } },
+                        gatheringId = selGathering?.id,
                     )
                 }
             }.onSuccess { post ->
@@ -320,6 +359,129 @@ fun ComposerScreen(
                 }
             }
 
+            /* ---------- @ 提及 ---------- */
+            item("mentions") {
+                val total = selUsers.size + selTopics.size + (if (selGathering != null) 1 else 0)
+                SectionTitle("@ 提及", if (total > 0) "$total 项" else "可选")
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        TextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text("搜兽兽 / 话题圈 / 聚会") },
+                            singleLine = true,
+                            enabled = !busy,
+                            trailingIcon = {
+                                if (finding) {
+                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                }
+                            },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        // 已选
+                        SelectedMentions(
+                            users = selUsers,
+                            topics = selTopics,
+                            gathering = selGathering,
+                            onRemoveUser = { selUsers.remove(it) },
+                            onRemoveTopic = { selTopics.remove(it) },
+                            onRemoveGathering = { selGathering = null },
+                        )
+
+                        if (mentionErr != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "搜不了：$mentionErr（需要登录兽频道）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+
+                        val f = found
+                        if (f != null) {
+                            if (f.recent.isNotEmpty() && query.isBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Label("最近的聚会")
+                                ChipFlow {
+                                    f.recent.forEach { g ->
+                                        FilterChip(
+                                            selected = selGathering?.id == g.id,
+                                            onClick = {
+                                                selGathering = if (selGathering?.id == g.id) null else g
+                                            },
+                                            label = { Text(g.title.ifBlank { "聚会" }) },
+                                        )
+                                    }
+                                }
+                            }
+                            if (f.users.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Label("用户")
+                                ChipFlow {
+                                    f.users.take(8).forEach { u ->
+                                        val on = selUsers.any { it.username == u.username }
+                                        FilterChip(
+                                            selected = on,
+                                            enabled = on || selUsers.size < 10,
+                                            onClick = {
+                                                if (on) selUsers.removeAll { it.username == u.username }
+                                                else selUsers.add(u)
+                                            },
+                                            label = { Text(u.name.ifBlank { u.username }) },
+                                        )
+                                    }
+                                }
+                            }
+                            if (f.topics.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Label("话题圈")
+                                ChipFlow {
+                                    f.topics.take(6).forEach { t ->
+                                        val on = selTopics.any { it.name == t.name }
+                                        FilterChip(
+                                            selected = on,
+                                            enabled = on || selTopics.size < 3,
+                                            onClick = {
+                                                if (on) selTopics.removeAll { it.name == t.name }
+                                                else selTopics.add(t)
+                                            },
+                                            label = { Text("#" + t.name) },
+                                        )
+                                    }
+                                }
+                            }
+                            if (f.gatherings.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Label("聚会")
+                                ChipFlow {
+                                    f.gatherings.take(6).forEach { g ->
+                                        val on = selGathering?.id == g.id
+                                        FilterChip(
+                                            selected = on,
+                                            onClick = {
+                                                selGathering = if (on) null else g
+                                            },
+                                            label = { Text(g.title.ifBlank { "聚会" }) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             /* ---------- 可见期 ---------- */
             if (editing) item("visEdit") {
                 Text(
@@ -406,6 +568,67 @@ fun ComposerScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipFlow(content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) { content() }
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SelectedMentions(
+    users: List<MentionUser>,
+    topics: List<MentionTopic>,
+    gathering: MentionGathering?,
+    onRemoveUser: (MentionUser) -> Unit,
+    onRemoveTopic: (MentionTopic) -> Unit,
+    onRemoveGathering: () -> Unit,
+) {
+    if (users.isEmpty() && topics.isEmpty() && gathering == null) return
+    Spacer(Modifier.height(8.dp))
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        gathering?.let { g ->
+            InputChip(
+                selected = true,
+                onClick = onRemoveGathering,
+                label = { Text(g.title.ifBlank { "聚会" }) },
+                trailingIcon = { Icon(Icons.Filled.Close, "移除", Modifier.size(14.dp)) },
+            )
+        }
+        topics.forEach { t ->
+            InputChip(
+                selected = true,
+                onClick = { onRemoveTopic(t) },
+                label = { Text("#" + t.name) },
+                trailingIcon = { Icon(Icons.Filled.Close, "移除", Modifier.size(14.dp)) },
+            )
+        }
+        users.forEach { u ->
+            InputChip(
+                selected = true,
+                onClick = { onRemoveUser(u) },
+                label = { Text(u.name.ifBlank { u.username }) },
+                trailingIcon = { Icon(Icons.Filled.Close, "移除", Modifier.size(14.dp)) },
+            )
         }
     }
 }

@@ -274,6 +274,27 @@ class FurApi(private val ctx: Context) {
      * 发一条 Today。caption 要带「今天，」前缀，网页版就是这么传的。
      * 注意：登录令牌是 read 作用域，没有写权限时服务端会拒绝，调用方应回落到网页版。
      */
+    /** @ 提及的候选：人 / 话题圈 / 聚会（需要登录令牌，匿名会被拒） */
+    suspend fun mentions(q: String = "", limit: Int = 8, recentLimit: Int = 4): Mentions =
+        Parser.mentions(
+            get(
+                "/api/today/mentions?q=" + java.net.URLEncoder.encode(q, "UTF-8") +
+                    "&limit=$limit&recent_limit=$recentLimit",
+                auth = true,
+            ),
+        )
+
+    private fun linkedIds(ids: List<String>): kotlinx.serialization.json.JsonArray =
+        kotlinx.serialization.json.buildJsonArray {
+            ids.filter { it.isNotBlank() }.take(10).forEach { v ->
+                // 网页版优先发数字 id，非数字就原样发用户名
+                add(
+                    if (v.all { it.isDigit() }) kotlinx.serialization.json.JsonPrimitive(v.toLongOrNull() ?: 0L)
+                    else kotlinx.serialization.json.JsonPrimitive(v),
+                )
+            }
+        }
+
     suspend fun publishToday(
         text: String,
         imageUrls: List<String> = emptyList(),
@@ -281,7 +302,9 @@ class FurApi(private val ctx: Context) {
         allowOriginalSave: Boolean = false,
         allowScreenshot: Boolean = true,
         watermark: Boolean = false,
-        topic: String? = null,
+        topics: List<String> = emptyList(),
+        userIds: List<String> = emptyList(),
+        gatheringId: String? = null,
     ): TodayPost? {
         val t = token ?: throw ApiException("未登录")
         val body = buildJsonObject {
@@ -291,12 +314,17 @@ class FurApi(private val ctx: Context) {
             })
             put("permanent_public", visibilityDays == null)
             if (visibilityDays != null) put("visibility_days", visibilityDays)
-            put("linked_gathering_id", kotlinx.serialization.json.JsonNull)
-            put("linked_user_ids", kotlinx.serialization.json.buildJsonArray { })
+            put(
+                "linked_gathering_id",
+                gatheringId?.takeIf { it.isNotBlank() }?.let { kotlinx.serialization.json.JsonPrimitive(it) }
+                    ?: kotlinx.serialization.json.JsonNull,
+            )
+            put("linked_user_ids", linkedIds(userIds))
             put(
                 "linked_topic_names",
                 kotlinx.serialization.json.buildJsonArray {
-                    topic?.takeIf { it.isNotBlank() }?.let { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                    topics.filter { it.isNotBlank() }.take(3)
+                        .forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
                 },
             )
             put("allow_original_image_save", allowOriginalSave)
@@ -342,6 +370,9 @@ class FurApi(private val ctx: Context) {
         allowOriginalSave: Boolean = false,
         allowScreenshot: Boolean = true,
         watermark: Boolean = false,
+        topics: List<String> = emptyList(),
+        userIds: List<String> = emptyList(),
+        gatheringId: String? = null,
     ): TodayPost? {
         val t = token ?: throw ApiException("未登录")
         val body = buildJsonObject {
@@ -349,6 +380,19 @@ class FurApi(private val ctx: Context) {
             put("images", kotlinx.serialization.json.buildJsonArray {
                 imageUrls.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
             })
+            put(
+                "linked_gathering_id",
+                gatheringId?.takeIf { it.isNotBlank() }?.let { kotlinx.serialization.json.JsonPrimitive(it) }
+                    ?: kotlinx.serialization.json.JsonNull,
+            )
+            put("linked_user_ids", linkedIds(userIds))
+            put(
+                "linked_topic_names",
+                kotlinx.serialization.json.buildJsonArray {
+                    topics.filter { it.isNotBlank() }.take(3)
+                        .forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                },
+            )
             if (!keepVisibility) {
                 put("permanent_public", visibilityDays == null)
                 if (visibilityDays != null) put("visibility_days", visibilityDays)
