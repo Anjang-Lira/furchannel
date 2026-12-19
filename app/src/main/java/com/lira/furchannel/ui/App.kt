@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -34,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -60,7 +60,6 @@ private class NavEntry(val kind: PageKind, val label: String, val icon: ImageVec
 private val NAV = listOf(
     NavEntry(PageKind.HOME, "首页", Icons.Filled.Tv),
     NavEntry(PageKind.GATHERING, "聚会", Icons.Filled.Groups),
-    NavEntry(PageKind.MAP, "地图", Icons.Filled.Map),
     NavEntry(PageKind.EXPLORE, "探索", Icons.Filled.Search),
     NavEntry(PageKind.MINE, "我的", Icons.Filled.Person),
 )
@@ -80,6 +79,8 @@ fun AppRoot(
     onDeepLinkHandled: () -> Unit = {},
     restoreTabs: Boolean = true,
     onToggleRestoreTabs: (Boolean) -> Unit = {},
+    autoGroup: Boolean = true,
+    onToggleAutoGroup: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("furcard", Context.MODE_PRIVATE) }
@@ -102,6 +103,7 @@ fun AppRoot(
     var showLogin by remember { mutableStateOf(false) }
     var showFavs by remember { mutableStateOf(false) }
     var showNewTab by remember { mutableStateOf(false) }
+    var collapsedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loggedIn by remember { mutableStateOf(api.loggedIn) }
     var favVersion by remember { mutableIntStateOf(0) }
 
@@ -154,7 +156,10 @@ fun AppRoot(
     }
 
     val newTab: (PageKind) -> Unit = { kind ->
-        val t = PageTab("t${seq++}", kind, NAV.firstOrNull { n -> n.kind == kind }?.label ?: "页面")
+        val t = PageTab(
+            "t${seq++}", kind, kind.label,
+            group = if (autoGroup) kind.label else null,
+        )
         tabs = tabs + t
         activeId = t.id
     }
@@ -191,7 +196,10 @@ fun AppRoot(
                 if (exist != null) {
                     activeId = exist.id
                 } else {
-                    val t = PageTab("t${seq++}", PageKind.POST, postTitle(p), p.id)
+                    val t = PageTab(
+                        "t${seq++}", PageKind.POST, postTitle(p), p.id,
+                        group = if (autoGroup) PageKind.POST.label else null,
+                    )
                     tabs = tabs + t
                     activeId = t.id
                 }
@@ -235,9 +243,29 @@ fun AppRoot(
                 TabStrip(
                     tabs = tabs,
                     activeId = activeId,
+                    autoGroup = autoGroup,
+                    collapsed = collapsedGroups,
                     onSelect = { activeId = it },
                     onClose = closeTab,
                     onNewTab = { showNewTab = true },
+                    onMove = { id, d ->
+                        val i = tabs.indexOfFirst { it.id == id }
+                        val j = i + d
+                        if (i >= 0 && j in tabs.indices) {
+                            val l = tabs.toMutableList()
+                            val tmp = l[i]
+                            l[i] = l[j]
+                            l[j] = tmp
+                            tabs = l
+                        }
+                    },
+                    onSetGroup = { id, g ->
+                        tabs = tabs.map { if (it.id == id) it.copy(group = g) else it }
+                    },
+                    onToggleGroup = { g ->
+                        collapsedGroups = if (g in collapsedGroups) collapsedGroups - g
+                        else collapsedGroups + g
+                    },
                 )
             }
 
@@ -258,7 +286,6 @@ fun AppRoot(
                             if (exist != null) activeId = exist.id else newTab(kind)
                         },
                     )
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 Box(
@@ -289,6 +316,8 @@ fun AppRoot(
                             onToggleDynamic = onToggleDynamic,
                             restoreTabs = restoreTabs,
                             onToggleRestoreTabs = onToggleRestoreTabs,
+                            autoGroup = autoGroup,
+                            onToggleAutoGroup = onToggleAutoGroup,
                             onOpenWeb = openWeb,
                             onLogout = { api.token = null; loggedIn = false },
                             onBack = { if (tabs.size > 1) closeTab(activeId) },
@@ -451,8 +480,9 @@ private fun AppTopBar(
 }
 
 /**
- * 侧边导航：按 M3 navigation rail 规范做（胶囊指示器、图标 20dp、标签 12sp），
- * 额外支持右缘拖拽改宽 96–320dp，以及折叠。
+ * 侧边导航：照 Google 时钟桌面版的做法 —— 选中项是整行胶囊（surfaceContainerHighest），
+ * 未选中完全透明，图标 18dp + 文字 labelLarge，行高 40dp。
+ * 另外保留折叠与拖拽改宽（这两点是本项目自己的需求，官方时钟没有）。
  */
 @Composable
 private fun SideNav(
@@ -469,7 +499,7 @@ private fun SideNav(
     val animated by animateDpAsState(target.dp, label = "railWidth")
 
     Row {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
             Column(
                 Modifier
                     .width(animated)
@@ -477,60 +507,58 @@ private fun SideNav(
                     .padding(vertical = 8.dp),
             ) {
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp),
+                    Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center,
+                    horizontalArrangement = if (expanded) Arrangement.End else Arrangement.Center,
                 ) {
-                    if (expanded) Spacer(Modifier.width(16.dp))
-                    IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Filled.Menu, if (expanded) "收起侧边栏" else "展开侧边栏", Modifier.size(18.dp))
+                    IconButton(onClick = onToggle, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Filled.Menu,
+                            if (expanded) "收起侧边栏" else "展开侧边栏",
+                            Modifier.size(17.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 NAV.forEach { n ->
                     val selected = activeKind == n.kind
-                    Box(
+                    Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (expanded) 10.dp else 12.dp, vertical = 1.dp),
+                            .padding(horizontal = 8.dp, vertical = 1.dp)
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.surfaceContainerHighest
+                                else Color.Transparent
+                            )
+                            .clickable { onPick(n.kind) }
+                            .padding(horizontal = if (expanded) 12.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center,
                     ) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.secondaryContainer
-                                    else androidx.compose.ui.graphics.Color.Transparent
-                                )
-                                .clickable { onPick(n.kind) }
-                                .padding(horizontal = if (expanded) 14.dp else 0.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center,
-                        ) {
-                            Icon(
-                                n.icon,
+                        Icon(
+                            n.icon,
+                            n.label,
+                            Modifier.size(18.dp),
+                            tint = if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (expanded) {
+                            Spacer(Modifier.width(14.dp))
+                            Text(
                                 n.label,
-                                Modifier.size(18.dp),
-                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (expanded) {
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    n.label,
-                                    fontSize = 13.sp,
-                                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
                 }
             }
         }
 
-        // 拖拽改宽（只在展开时可用）
         if (expanded) {
             Box(
                 Modifier
@@ -546,6 +574,8 @@ private fun SideNav(
                     ),
             )
         }
+
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -568,6 +598,8 @@ private fun PageHost(
     onToggleDynamic: (Boolean) -> Unit,
     restoreTabs: Boolean,
     onToggleRestoreTabs: (Boolean) -> Unit,
+    autoGroup: Boolean,
+    onToggleAutoGroup: (Boolean) -> Unit,
     onOpenWeb: (String) -> Unit,
     onLogout: () -> Unit,
     onBack: () -> Unit,
@@ -583,13 +615,6 @@ private fun PageHost(
         )
 
         PageKind.GATHERING -> GatheringScreen(
-            vdp = vdp,
-            loggedIn = loggedIn,
-            onLogin = onLogin,
-            onOpenWeb = onOpenWeb,
-        )
-
-        PageKind.MAP -> MapScreen(
             vdp = vdp,
             loggedIn = loggedIn,
             onLogin = onLogin,
@@ -613,6 +638,8 @@ private fun PageHost(
             onToggleDynamic = onToggleDynamic,
             restoreTabs = restoreTabs,
             onToggleRestoreTabs = onToggleRestoreTabs,
+            autoGroup = autoGroup,
+            onToggleAutoGroup = onToggleAutoGroup,
             onLogin = onLogin,
             onLogout = onLogout,
             onOpen = onOpenProfile,

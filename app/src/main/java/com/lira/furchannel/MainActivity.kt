@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
             val prefs = remember { ctx.getSharedPreferences("furcard", MODE_PRIVATE) }
             var dynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", true)) }
             var restoreTabs by remember { mutableStateOf(prefs.getBoolean("restore_tabs", true)) }
+            var autoGroup by remember { mutableStateOf(prefs.getBoolean("auto_tab_group", true)) }
 
             // 大 DPI 模式（Chrome 平板那套做法）：平板/桌面窗口把 dp 压到 0.82 倍，
             // fontScale 反向补偿，结果是同屏塞下更多内容、字号不变。
@@ -73,6 +74,11 @@ class MainActivity : ComponentActivity() {
                             onToggleRestoreTabs = { on ->
                                 restoreTabs = on
                                 prefs.edit().putBoolean("restore_tabs", on).apply()
+                            },
+                            autoGroup = autoGroup,
+                            onToggleAutoGroup = { on ->
+                                autoGroup = on
+                                prefs.edit().putBoolean("auto_tab_group", on).apply()
                             },
                         )
                     }

@@ -4,9 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +14,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,6 +80,8 @@ fun MineScreen(
     onToggleDynamic: (Boolean) -> Unit = {},
     restoreTabs: Boolean = true,
     onToggleRestoreTabs: (Boolean) -> Unit = {},
+    autoGroup: Boolean = true,
+    onToggleAutoGroup: (Boolean) -> Unit = {},
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onOpen: (Profile) -> Unit,
@@ -140,6 +140,8 @@ fun MineScreen(
                     onToggleDynamic = onToggleDynamic,
                     restoreTabs = restoreTabs,
                     onToggleRestoreTabs = onToggleRestoreTabs,
+                    autoGroup = autoGroup,
+                    onToggleAutoGroup = onToggleAutoGroup,
                     onLogin = onLogin,
                     onLogout = onLogout,
                     onOpen = { onOpen(it) },
@@ -183,6 +185,8 @@ private fun FunctionTab(
     onToggleDynamic: (Boolean) -> Unit,
     restoreTabs: Boolean,
     onToggleRestoreTabs: (Boolean) -> Unit,
+    autoGroup: Boolean,
+    onToggleAutoGroup: (Boolean) -> Unit,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onOpen: (Profile) -> Unit,
@@ -304,6 +308,26 @@ private fun FunctionTab(
                     )
                 }
                 Switch(checked = restoreTabs, onCheckedChange = onToggleRestoreTabs)
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("自动整理标签页组", fontSize = 13.5.sp)
+                    Text(
+                        "新开的标签自动按页面类型归组；关掉后自己拖到想要的位置",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = autoGroup, onCheckedChange = onToggleAutoGroup)
             }
         }
 
@@ -542,10 +566,10 @@ private fun TimelineTab(
     if (!loggedIn || profile == null) {
         CenterBox {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("登录后同步我的时间线", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("登录后查看我的个人主页", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "官方接口 /api/today/users/{id} 对匿名只返回空列表",
+                    "匿名访问 /api/today/users/{id} 只会拿到空列表",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -571,44 +595,123 @@ private fun TimelineTab(
     when {
         loading -> CenterBox { CircularProgressIndicator(strokeWidth = 2.5.dp) }
         err != null -> CenterBox {
-            Text("时间线读取失败：$err", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
+            Text("个人主页读取失败：$err", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
         }
-        timeline.isEmpty() -> CenterBox {
-            Text("还没有发过 Today", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+        else -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(timeline, key = { it.id }) { it0 ->
-                Card(
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                ) {
-                    Column {
-                        val img = it0.images.firstOrNull()
-                        if (!img.isNullOrBlank()) {
-                            AsyncImage(
-                                model = img,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                contentScale = ContentScale.Crop,
+            // 个人专页头部：头像 + 昵称 + 统计
+            item("profile") {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(
+                        Modifier.widthIn(max = 760.dp).fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(profile.avatar, 52)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                profile.displayName.ifBlank { profile.username },
+                                style = MaterialTheme.typography.titleMedium,
                             )
-                        } else {
-                            Box(
-                                Modifier.fillMaxWidth().aspectRatio(1f)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(it0.text.take(30), fontSize = 10.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                            }
+                            Text(
+                                "@${profile.username} · 个人主页",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
+                }
+            }
+
+            if (timeline.isEmpty()) {
+                item("empty") {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "还没有发过 Today",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            items(timeline, key = { it.id }) { item ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TimelineCard(item)
+                }
+            }
+        }
+    }
+}
+
+/** 个人主页的一条 Today：卡片式，图在上、文案与击爪在下，和主页信息流同一套视觉 */
+@Composable
+private fun TimelineCard(item: TodayItem) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
+    ) {
+        Column {
+            val img = item.images.firstOrNull()
+            if (!img.isNullOrBlank()) {
+                Box {
+                    AsyncImage(
+                        model = img,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f),
+                        contentScale = ContentScale.Crop,
+                    )
+                    if (item.images.size > 1) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                        ) {
+                            Text(
+                                "${item.images.size} 张",
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.inverseOnSurface,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                if (item.text.isNotBlank()) {
+                    Text(
+                        item.text,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(9.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        niceDate(item.time),
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Icon(
+                        Icons.Filled.Pets,
+                        null,
+                        Modifier.size(13.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "${item.likes}",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
