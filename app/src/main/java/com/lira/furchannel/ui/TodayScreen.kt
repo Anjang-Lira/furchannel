@@ -15,6 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,7 +40,7 @@ fun TodayScreen(
     api: FurApi,
     vdp: Vdp? = null,
     onOpenProfile: (Profile) -> Unit,
-    onOpenPost: (TodayPost) -> Unit,
+    onOpenPost: (TodayPost, Rect?) -> Unit,
 ) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -113,7 +116,7 @@ fun TodayScreen(
                 items(posts, key = { it.id }) { post ->
                     PostCard(
                         post = post,
-                        onClick = { onOpenPost(post) },
+                        onClick = { origin -> onOpenPost(post, origin) },
                         onAuthor = { onOpenProfile(post.user) },
                     )
                 }
@@ -124,13 +127,21 @@ fun TodayScreen(
 
 /** 单条帖子卡片 */
 @Composable
-internal fun PostCard(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit) {
+internal fun PostCard(
+    post: TodayPost,
+    onClick: (Rect?) -> Unit,
+    onAuthor: () -> Unit,
+) {
     val img = post.images.firstOrNull()
+    // 记下卡片在窗口里的位置，交给「从哪来到哪去」的展开动画当起点
+    var bounds by remember { mutableStateOf<Rect?>(null) }
     Card(
-        onClick = onClick,
+        onClick = { onClick(bounds) },
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { bounds = it.boundsInWindow() },
     ) {
         Column(Modifier.padding(14.dp)) {
             // 作者行

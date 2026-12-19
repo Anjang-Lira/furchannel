@@ -4,10 +4,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -20,12 +21,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -49,7 +55,8 @@ private enum class Dest(val label: String, val icon: ImageVector) {
 
 /** 覆盖层：真实的后退栈，支持预测式返回。 */
 private sealed interface Overlay {
-    data class Post(val post: TodayPost) : Overlay
+    /** origin 是点击时那张卡片在窗口里的相对中心点（0..1），用来做展开动画 */
+    data class Post(val post: TodayPost, val origin: Offset? = null) : Overlay
     data class User(val key: String, val seed: Profile) : Overlay
     data object Favs : Overlay
 }
@@ -89,7 +96,13 @@ fun AppRoot(
     val openProfile: (Profile) -> Unit = { p ->
         stack.add(Overlay.User(p.username.ifBlank { p.id }, p))
     }
-    val openPost: (TodayPost) -> Unit = { stack.add(Overlay.Post(it)) }
+    val windowInfo = LocalWindowInfo.current
+    val openPost: (TodayPost, Rect?) -> Unit = { p, r ->
+        val w = windowInfo.containerSize.width.toFloat().takeIf { it > 0f } ?: 1f
+        val h = windowInfo.containerSize.height.toFloat().takeIf { it > 0f } ?: 1f
+        val origin = r?.let { Offset(it.center.x / w, it.center.y / h) }
+        stack.add(Overlay.Post(p, origin))
+    }
 
     fun popOverlay() {
         if (showLogin) {
@@ -214,11 +227,14 @@ fun AppRoot(
             }
         }
 
-        // 不可见的网页读取宿主：1dp、全透明，只在需要兜底时载入页面
-        AndroidView(
-            factory = { probe.create() },
-            modifier = Modifier.size(1.dp),
-        )
+        // 不可见的网页读取宿主：1dp、整层 alpha=0 且裁剪。
+        // 之前只写了 size(1.dp)，WebView 自绘的白底把整个内容区盖住了 —— 四个页面「能点但全白」就是它。
+        Box(Modifier.size(1.dp).clipToBounds().graphicsLayer { alpha = 0f }) {
+            AndroidView(
+                factory = { probe.create() },
+                modifier = Modifier.size(1.dp),
+            )
+        }
     }
 
     /* ---------------- 覆盖层 ---------------- */
@@ -242,22 +258,23 @@ fun AppRoot(
             AnimatedContent(
                 targetState = top,
                 transitionSpec = {
-                    (slideInHorizontally { it / 5 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { it / 5 } + fadeOut())
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
                 },
                 label = "overlay",
             ) { shown ->
                 when (shown) {
-                    is Overlay.Post -> PostDetailScreen(
-                        api = api,
-                        vdp = vdp,
-                        post = shown.post,
-                        onBack = { popOverlay() },
-                        onOpenProfile = { u ->
-                            stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
-                        },
-                        onOpenPost = { np -> stack.add(Overlay.Post(np)) },
-                    )
+                    is Overlay.Post -> ContainerTransform(shown.post.id, shown.origin) {
+                        PostDetailScreen(
+                            api = api,
+                            vdp = vdp,
+                            post = shown.post,
+                            onBack = { popOverlay() },
+                            onOpenProfile = { u ->
+                                stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
+                            },
+                            onOpenPost = { np, origin -> stack.add(Overlay.Post(np, origin)) },
+                        )
+                    }
 
                     is Overlay.User -> DetailScreen(
                         api = api,
@@ -268,7 +285,7 @@ fun AppRoot(
                         onToggleFav = { p -> favs.toggle(p); favVersion++ },
                         onBack = { popOverlay() },
                         onLogin = { showLogin = true },
-                        onOpenPost = { np -> stack.add(Overlay.Post(np)) },
+                        onOpenPost = { np, origin -> stack.add(Overlay.Post(np, origin)) },
                         onOpenWeb = openWeb,
                         onReadWeb = { url -> probe.read(url) },
                     )
@@ -455,4 +472,32 @@ internal fun postTitle(p: TodayPost): String {
         p.user.displayName.isNotBlank() -> "${p.user.displayName} 的今天"
         else -> "兽频道 · 今天"
     }
+}
+
+/**
+ * 「从哪来到哪去」：详情页从被点的那张卡片的位置长出来。
+ * origin 是卡片中心的窗口相对坐标，作为缩放原点，所以视觉上是卡片展开成整页。
+ */
+@Composable
+private fun ContainerTransform(
+    key: Any,
+    origin: Offset?,
+    content: @Composable () -> Unit,
+) {
+    val anim = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) {
+        anim.animateTo(1f, tween(durationMillis = 340, easing = FastOutSlowInEasing))
+    }
+    val p = anim.value
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val s = 0.88f + 0.12f * p
+                scaleX = s
+                scaleY = s
+                alpha = 0.2f + 0.8f * p
+                transformOrigin = TransformOrigin(origin?.x ?: 0.5f, origin?.y ?: 0.5f)
+            },
+    ) { content() }
 }

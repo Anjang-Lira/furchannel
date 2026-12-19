@@ -208,47 +208,71 @@ object Parser {
             profile(u)
         }
 
+    /**
+     * 一条 Today / feed 条目 → TodayPost。字段名各接口略有差异，全部按可能情况兜底：
+     * 正文 caption | content.text | content.body | text，
+     * 图片 image_urls | images | pictures，比例 images[].aspect_ratio 或 width/height，
+     * 击爪 paw_count | metrics.paw_count | like_count。
+     */
+    fun post(o: JsonObject): TodayPost? {
+        val id = o["id"].str() ?: o["today_id"].str() ?: o["_id"].str() ?: return null
+        val content = o["content"].obj()
+        val text = o["caption"].str()
+            ?: content?.get("text").str()
+            ?: content?.get("body").str()
+            ?: o["text"].str()
+            ?: ""
+        val imgs = o["image_urls"].strList()
+            .ifEmpty { o["images"].strList() }
+            .ifEmpty { o["pictures"].strList() }
+            .ifEmpty { o["media"].obj()?.get("images").strList() }
+        if (text.isBlank() && imgs.isEmpty()) return null
+
+        val u = o["user"].obj() ?: o["author"].obj()
+        val metrics = o["metrics"].obj()
+        val firstImg = o["images"].arr().firstOrNull()?.obj()
+            ?: o["media"].obj()?.get("images").arr()?.firstOrNull()?.obj()
+        val ratio = firstImg?.get("aspect_ratio").str()?.toFloatOrNull()
+            ?: run {
+                val w = firstImg?.get("width").int() ?: 0
+                val h = firstImg?.get("height").int() ?: 0
+                if (w > 0 && h > 0) w.toFloat() / h else null
+            }
+            ?: 1f
+
+        return TodayPost(
+            id = id,
+            text = text,
+            images = imgs,
+            user = u?.let { profile(it) } ?: Profile(),
+            likes = o["paw_count"].int().takeIf { it > 0 }
+                ?: metrics?.get("paw_count").int()
+                ?: o["like_count"].int(),
+            comments = o["comment_count"].int().takeIf { it > 0 }
+                ?: metrics?.get("comment_count").int() ?: 0,
+            views = o["view_count"].int().takeIf { it > 0 }
+                ?: metrics?.get("view_count").int() ?: 0,
+            date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
+            aspect = ratio.coerceIn(0.55f, 1.8f),
+            topics = parseTopics(o["links"].obj()),
+        )
+    }
+
     /** /api/today/feed 的 data.todays[]，以及 /api/today/explore 的 data.explore_items[] */
     fun feedPosts(root: JsonObject): List<TodayPost> {
         val data = root["data"].obj() ?: root
         val raw = data["todays"].arr()
             .ifEmpty { data["feed_items"].arr() }
             .ifEmpty { data["explore_items"].arr() }
-        return raw.mapNotNull { it.obj() }.mapNotNull lit@{ o ->
-            val id = o["id"].str() ?: o["today_id"].str() ?: return@lit null
-            val text = o["caption"].str()
-                ?: o["content"].obj()?.get("text").str()
-                ?: o["content"].obj()?.get("body").str()
-                ?: ""
-            val imgs = o["image_urls"].strList().ifEmpty { o["images"].strList() }
-            if (text.isBlank() && imgs.isEmpty()) return@lit null
-            val u = o["user"].obj() ?: o["author"].obj()
-            val metrics = o["metrics"].obj()
-            val firstImg = o["images"].arr().firstOrNull()?.obj()
-            val ratio = firstImg?.get("aspect_ratio").str()?.toFloatOrNull()
-                ?: run {
-                    val w = firstImg?.get("width").int() ?: 0
-                    val hh = firstImg?.get("height").int() ?: 0
-                    if (w > 0 && hh > 0) w.toFloat() / hh else null
-                }
-                ?: 1f
-            TodayPost(
-                id = id,
-                text = text,
-                images = imgs,
-                user = u?.let { profile(it) } ?: Profile(),
-                likes = o["paw_count"].int().takeIf { it > 0 }
-                    ?: metrics?.get("paw_count").int()
-                    ?: o["like_count"].int(),
-                comments = o["comment_count"].int().takeIf { it > 0 }
-                    ?: metrics?.get("comment_count").int() ?: 0,
-                views = o["view_count"].int().takeIf { it > 0 }
-                    ?: metrics?.get("view_count").int() ?: 0,
-                date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
-                aspect = ratio.coerceIn(0.55f, 1.8f),
-                topics = parseTopics(o["links"].obj()),
-            )
-        }
+        return raw.mapNotNull { it.obj() }.mapNotNull { post(it) }
+    }
+
+    /** /api/today/{id}：单条详情（带完整图片与话题）+ 官方「更多探索」 */
+    fun detail(root: JsonObject): Pair<TodayPost?, List<TodayPost>> {
+        val data = root["data"].obj() ?: root
+        val one = data["today"].obj()?.let { post(it) }
+        val more = data["explore_items"].arr().mapNotNull { it.obj() }.mapNotNull { post(it) }
+        return one to more
     }
 
     /**
@@ -262,7 +286,8 @@ object Parser {
         return if (hasMore && !cursor.isNullOrBlank()) cursor else null
     }
 
-    /** links.topics[] → 话题圈 */    private fun parseTopics(links: JsonObject?): List<Topic> =
+    /** links.topics[] → 话题圈 */
+    private fun parseTopics(links: JsonObject?): List<Topic> =
         links?.get("topics").arr().mapNotNull { it.obj() }.mapNotNull { t ->
             val name = t["name"].str() ?: t["slug"].str() ?: return@mapNotNull null
             Topic(name, t["today_count"].int())

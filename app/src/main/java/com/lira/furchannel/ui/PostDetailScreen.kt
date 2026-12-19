@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
@@ -24,7 +23,8 @@ import com.lira.furchannel.data.TodayPost
 import com.lira.furchannel.data.Vdp
 
 /**
- * 帖子详情：沉浸大图（按真实比例，不裁切）+ 作者 + 正文 + 话题 + 指标 + 更多探索。
+ * 帖子详情：进页面先用 /api/today/{id} 把这条记录补全（原图、真实比例、话题、
+ * 官方「更多探索」都在这个接口里），信息流里缺图的条目因此也能看到图。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,28 +36,38 @@ fun PostDetailScreen(
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost) -> Unit,
 ) {
+    var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
+    var loading by remember(post.id) { mutableStateOf(post.images.isEmpty()) }
 
-    // 官方详情页底部的「更多探索」：只有开放平台有这个接口，拿不到就不显示
     LaunchedEffect(post.id) {
-        if (vdp?.configured != true) return@LaunchedEffect
-        runCatching { vdp.todayDetail(post.id) }
-            .onSuccess { (_, list) -> more = list.filter { it.id != post.id }.take(6) }
+        runCatching { api.postDetail(post.id) }
+            .onSuccess { (one, list) ->
+                if (one != null) live = one
+                more = list.filter { it.id != post.id }.take(8)
+            }
+        loading = false
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(post.user.displayName.ifBlank { "今天" }) },
+                title = {
+                    Text(
+                        live.user.displayName.ifBlank { "今天" },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
                 },
                 actions = {
-                    if (post.user.username.isNotBlank()) {
-                        IconButton(onClick = { onOpenProfile(post.user) }) {
+                    if (live.user.username.isNotBlank()) {
+                        IconButton(onClick = { onOpenProfile(live.user) }) {
                             Icon(Icons.Filled.Language, "作者主页")
                         }
                     }
@@ -72,14 +82,28 @@ fun PostDetailScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = 28.dp),
         ) {
-            post.images.forEachIndexed { i, url ->
+            if (loading) {
+                item("img-load") {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        Alignment.Center,
+                    ) { CircularProgressIndicator() }
+                }
+            }
+
+            live.images.forEachIndexed { i, url ->
                 item("img-$i") {
                     AsyncImage(
                         model = url,
                         contentDescription = null,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(if (post.images.size == 1) post.aspect.coerceIn(0.6f, 1.8f) else 1f),
+                            .aspectRatio(
+                                if (live.images.size == 1) live.aspect.coerceIn(0.6f, 1.8f) else 1f
+                            ),
                         contentScale = ContentScale.Fit,
                     )
                 }
@@ -88,25 +112,23 @@ fun PostDetailScreen(
             item("body") {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenProfile(post.user) },
+                        Modifier.fillMaxWidth().clickable { onOpenProfile(live.user) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(post.user.avatar, 44.dp)
+                        Avatar(live.user.avatar, 44.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                post.user.displayName.ifBlank { "兽兽" },
+                                live.user.displayName.ifBlank { "兽兽" },
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 listOfNotNull(
-                                    niceDate(post.date),
-                                    "@${post.user.username}".takeIf {
-                                        post.user.username.isNotBlank()
+                                    niceDate(live.date),
+                                    "@${live.user.username}".takeIf {
+                                        live.user.username.isNotBlank()
                                     },
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
@@ -115,14 +137,14 @@ fun PostDetailScreen(
                         }
                     }
 
-                    if (post.text.isNotBlank()) {
+                    if (live.text.isNotBlank()) {
                         Spacer(Modifier.height(16.dp))
-                        Text(post.text, style = MaterialTheme.typography.bodyLarge)
+                        Text(live.text, style = MaterialTheme.typography.bodyLarge)
                     }
 
-                    if (post.topics.isNotEmpty()) {
+                    if (live.topics.isNotEmpty()) {
                         Spacer(Modifier.height(14.dp))
-                        FlowRowChips(post.topics.map { "#${it.name}" })
+                        TopicChips(live.topics.map { "#${it.name}" })
                     }
 
                     Spacer(Modifier.height(18.dp))
@@ -134,19 +156,19 @@ fun PostDetailScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "${post.likes}",
+                            "${live.likes}",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(18.dp))
                         Text(
-                            "${post.views} 次浏览",
+                            "${live.views} 次浏览",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(18.dp))
                         Text(
-                            "${post.comments} 评论",
+                            "${live.comments} 评论",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -167,12 +189,14 @@ fun PostDetailScreen(
                     Text(
                         "更多探索",
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(
+                            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp,
+                        ),
                     )
                 }
                 items(more, key = { "m-" + it.id }) { p ->
                     Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        PostCard(post = p, onClick = { onOpenPost(p) }, onAuthor = {})
+                        PostCard(post = p, onClick = { _ -> onOpenPost(p) }, onAuthor = {})
                     }
                 }
             }
@@ -182,7 +206,7 @@ fun PostDetailScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowRowChips(items: List<String>) {
+private fun TopicChips(items: List<String>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { t ->
             AssistChip(onClick = {}, label = { Text(t) })

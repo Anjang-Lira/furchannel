@@ -121,6 +121,16 @@ class FurApi(private val ctx: Context) {
         return Parser.feedPosts(root) to Parser.timelineCursor(root)
     }
 
+    /**
+     * 单条详情的权威来源：/api/today/{id} 匿名就返回完整正文、原图与真实比例，
+     * 还顺带给出官方「更多探索」（带作者头像与图片）。
+     * 信息流里若缺图（比如从开放平台拿到的条目），进详情就用这份补全。
+     */
+    suspend fun postDetail(id: String): Pair<TodayPost?, List<TodayPost>> {
+        val k = java.net.URLEncoder.encode(id, "UTF-8")
+        return Parser.detail(get("/api/today/$k?platform=web", auth = true))
+    }
+
     /** 全局「今天」流，匿名可用。游标格式未公开，只取第一页。 */
     suspend fun todayFeed(limit: Int = 12): List<TodayPost> =
         Parser.feedPosts(get("/api/today/feed?platform=web&limit=$limit"))

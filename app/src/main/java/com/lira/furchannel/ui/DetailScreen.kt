@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -50,7 +51,7 @@ fun DetailScreen(
     onToggleFav: (Profile) -> Unit,
     onBack: () -> Unit,
     onLogin: () -> Unit,
-    onOpenPost: (TodayPost) -> Unit,
+    onOpenPost: (TodayPost, Rect?) -> Unit,
     onOpenWeb: (String) -> Unit,
     onReadWeb: suspend (String) -> String? = { null },
 ) {
@@ -561,7 +562,7 @@ fun DetailScreen(
                         Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                             PostCard(
                                 post = post,
-                                onClick = { onOpenPost(post) },
+                                onClick = { origin -> onOpenPost(post, origin) },
                                 onAuthor = {},
                             )
                         }
