@@ -102,11 +102,12 @@ fun TodayScreen(
                     if (t.isNullOrEmpty()) p else p.copy(topics = t)
                 }
                 val apiIds = apiPosts.map { it.id }.toSet()
-                val webIds = webPosts.map { it.id }.toSet()
                 val byId = apiPosts.associateBy { it.id }
+                val byUuid = apiPosts.filter { it.uuid.isNotBlank() }.associateBy { it.uuid }
                 // 网页顺序优先；同一个帖子有接口版本就用接口版本（头像、比例、话题都全）
-                val ordered = webPosts.map { w -> byId[w.id] ?: w } +
-                    apiPosts.filter { it.id !in webIds }
+                val resolved = webPosts.map { w -> byUuid[w.uuid] ?: byId[w.id] ?: w }
+                val usedApiIds = resolved.mapNotNull { r -> r.id.takeIf { it in apiIds } }.toSet()
+                val ordered = resolved + apiPosts.filter { it.id !in usedApiIds }
                 webOnly = ordered.count { it.id !in apiIds }
                 posts = ordered
                 loadedOnce = true
@@ -126,17 +127,29 @@ fun TodayScreen(
                 }
             }
 
-        // 网页独有的帖子没有头像，按用户名回查一次（最多 6 条，失败就算了）
+        // 网页独有的帖子没有头像、也没有图片比例：按 id/uuid 回查一次详情补齐（最多 8 条）
         if (publicFeed.isSuccess) {
-            val needAvatar = posts.filter { p -> p.user.avatar.isNullOrBlank() && p.user.username.isNotBlank() }
-            if (needAvatar.isNotEmpty()) {
+            val need = posts.filter { it.user.avatar.isNullOrBlank() && it.id.isNotBlank() }
+            if (need.isNotEmpty()) {
                 launch {
-                    val fixed = needAvatar.take(6).mapNotNull { p ->
-                        runCatching { api.user(p.user.username) }.getOrNull()?.let { prof ->
-                            p.copy(user = prof.copy(nickname = prof.nickname.ifBlank { p.user.nickname }))
+                    val fixed = need.take(8).mapNotNull { p ->
+                        val key = p.uuid.ifBlank { p.id }
+                        runCatching { api.postDetail(p.id).first }.getOrNull()?.let { r ->
+                            key to p.copy(
+                                id = r.id.ifBlank { p.id },
+                                uuid = r.uuid.ifBlank { key },
+                                user = r.user.copy(nickname = r.user.nickname.ifBlank { p.user.nickname }),
+                                images = p.images.ifEmpty { r.images },
+                                aspect = if (r.aspect > 0f) r.aspect else p.aspect,
+                                likes = if (r.likes > 0) r.likes else p.likes,
+                                views = if (r.views > 0) r.views else p.views,
+                                topics = r.topics.ifEmpty { p.topics },
+                            )
                         }
-                    }.associateBy { it.id }
-                    if (fixed.isNotEmpty()) posts = posts.map { fixed[it.id] ?: it }
+                    }.toMap()
+                    if (fixed.isNotEmpty()) {
+                        posts = posts.map { fixed[it.uuid.ifBlank { it.id }] ?: it }
+                    }
                 }
             }
         }

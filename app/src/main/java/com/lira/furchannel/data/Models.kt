@@ -97,6 +97,8 @@ data class TodayPost(
     val aspect: Float = 1f,
     /** 只从开放平台拿到，匿名接口没有 */
     val topics: List<Topic> = emptyList(),
+    /** 网页版卡片的 data-today-id 用的是 uuid，接口 today_id 是数字，合并时靠它对齐 */
+    val uuid: String = "",
 )
 
 object Parser {
@@ -242,6 +244,7 @@ object Parser {
 
         return TodayPost(
             id = id,
+            uuid = o["today_uuid"].str().orEmpty(),
             text = text,
             images = imgs,
             user = u?.let { profile(it) } ?: Profile(),

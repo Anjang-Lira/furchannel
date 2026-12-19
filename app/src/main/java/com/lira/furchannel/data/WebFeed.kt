@@ -152,6 +152,8 @@ fun WebFeed.Card.toPost(): TodayPost {
     val body = text.removePrefix("今天，").removePrefix("今天,").trim()
     return TodayPost(
         id = id,
+        // 卡片 id 就是 uuid；接口的 today_id 是数字，合并时靠 uuid 对齐
+        uuid = id,
         text = body,
         images = listOfNotNull(image),
         user = Profile(username = username, nickname = nickname.ifBlank { username }),
