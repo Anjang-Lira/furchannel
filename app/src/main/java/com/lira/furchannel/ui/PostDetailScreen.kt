@@ -105,8 +105,8 @@ fun PostDetailScreen(
                     }
                 }
 
-                if (twoPane) {
-                    item("hero") {
+                when {
+                    twoPane -> item("hero") {
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -125,13 +125,16 @@ fun PostDetailScreen(
                             }
                         }
                     }
-                } else if (live.images.size > 1) {
-                    // 多图：铺成 2 列圆角瓦片，而不是把每张都拉成整列高度，
-                    // 既省纵向空间，圆角也看得出
-                    item("gallery") {
+
+                    live.images.size > 1 -> item("gallery") {
+                        // 多图：铺成 2 列圆角瓦片，而不是把每张都拉成整列高度
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val tileH = ((maxWidth - 30.dp) / 2f) * 0.74f
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
                                 live.images.chunked(2).forEach { row ->
                                     Row(
                                         Modifier.fillMaxWidth().padding(bottom = 6.dp),
@@ -143,7 +146,9 @@ fun PostDetailScreen(
                                                     .weight(1f)
                                                     .height(tileH)
                                                     .clip(MaterialTheme.shapes.medium)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                                    .background(
+                                                        MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    ),
                                             ) {
                                                 AsyncImage(
                                                     model = url,
@@ -166,6 +171,20 @@ fun PostDetailScreen(
                         }
                     }
 
+                    live.images.size == 1 -> item("single") {
+                        FitImage(
+                            url = live.images.first(),
+                            ratio = live.aspect.coerceIn(0.6f, 1.8f),
+                            maxHeight = heroHeight,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                // 正文/作者/话题无论如何都要渲染：纯文字帖以前会整块消失
+                if (!twoPane) {
                     item("body") {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                             Column(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
