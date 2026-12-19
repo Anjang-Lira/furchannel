@@ -46,7 +46,7 @@ data class CityStat(val city: String, val province: String, val count: Int)
  * VDS 开放平台（开发者控制台）客户端。
  *
  * 鉴权：POST /api/auth/token {appId, clientSecret} 换 accessToken（1 小时），
- * 之后所有 /api/proxy/** 请求带 X-Api-Key。凭据只在内存与本地 prefs 中，
+ * 之后所有 proxy 请求带 X-Api-Key。凭据只在内存与本地 prefs 中，
  * 不写进仓库；CI 构建时由 Repository secret 注入 BuildConfig。
  */
 class Vdp(private val ctx: Context) {
@@ -141,7 +141,7 @@ class Vdp(private val ctx: Context) {
         t
     }
 
-    /** 调 /api/proxy/** 并返回根对象 */
+    /** 调 proxy 接口并返回根对象 */
     suspend fun get(path: String): JsonObject {
         val t = rawToken()
         val text = withContext(Dispatchers.IO) {
