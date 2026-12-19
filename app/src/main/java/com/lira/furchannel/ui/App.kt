@@ -387,7 +387,7 @@ fun AppRoot(
                                     // widthIn 必须在 fill 之前：先定上限再填满，
                                     // 反过来会被父级 minWidth 撑开，限宽整个失效
                                     Modifier
-                                        .widthIn(max = 1200.dp)
+                                        .widthIn(max = 1240.dp)
                                         .fillMaxSize(),
                                 ) { pane(top) }
                             }
@@ -660,6 +660,7 @@ private fun PaneSlide(
                     translationX = (1f - p) * w
                     alpha = 0.35f + 0.65f * p
                 },
+            contentAlignment = Alignment.TopCenter,
         ) { content() }
     }
 }

@@ -129,13 +129,17 @@ fun DetailScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
         LazyColumn(
-            modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
+            modifier = Modifier.widthIn(max = 1120.dp).fillMaxSize(),
             contentPadding = PaddingValues(bottom = 28.dp),
         ) {
             /* ---------- 横幅 + 头像 ---------- */
             item("head") {
                 Column {
-                    Box(Modifier.fillMaxWidth().height(150.dp)) {
+                    // 横幅高度跟着列宽走：窄屏 150dp，宽屏最多 260dp，
+                    // 不然在 1120dp 的列里会变成一条细带
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val bannerH = (maxWidth / 4.2f).coerceIn(150.dp, 260.dp)
+                    Box(Modifier.fillMaxWidth().height(bannerH)) {
                         if (!p.banner.isNullOrBlank()) {
                             AsyncImage(
                                 model = p.banner,
@@ -150,6 +154,7 @@ fun DetailScreen(
                                 )
                             )
                         }
+                    }
                     }
                     Column(Modifier.padding(horizontal = 20.dp)) {
                         Box(Modifier.offset(y = (-36).dp)) {
