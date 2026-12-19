@@ -26,6 +26,8 @@ import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
 import com.lira.furchannel.data.Vdp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * 帖子详情：进页面先用 /api/today/{id} 把这条记录补全（原图、真实比例、话题、
@@ -46,7 +48,6 @@ fun PostDetailScreen(
     /** 只有自己的帖子才会拿到这个回调 */
     onEdit: ((TodayPost) -> Unit)? = null,
     onMessage: (String) -> Unit = {},
-) {
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
