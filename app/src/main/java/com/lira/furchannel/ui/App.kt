@@ -269,6 +269,7 @@ fun AppRoot(
                     },
                     onOpenPost = openPost,
                     onEdit = { stack.add(Overlay.Edit(it)) },
+                    onMessage = { message = it },
                 )
 
                 is Overlay.User -> DetailScreen(

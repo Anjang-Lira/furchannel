@@ -2,6 +2,7 @@ package com.lira.furchannel.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -44,12 +45,40 @@ fun PostDetailScreen(
     onOpenPost: (TodayPost, Rect?) -> Unit,
     /** 只有自己的帖子才会拿到这个回调 */
     onEdit: ((TodayPost) -> Unit)? = null,
+    onMessage: (String) -> Unit = {},
+) {
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember(post.id) { mutableStateOf(post.images.isEmpty()) }
     // 是不是自己的帖子：是才显示编辑入口（服务端另有次数限制）
     var mine by remember(post.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var pawed by remember(post.id) { mutableStateOf(post.pawed) }
+    var pawing by remember(post.id) { mutableStateOf(false) }
+
+    // 击爪：乐观更新，失败回滚并把服务端原话弹出来
+    fun paw() {
+        if (pawing) return
+        pawing = true
+        val before = live
+        val now = !pawed
+        pawed = now
+        live = live.copy(
+            likes = (live.likes + if (now) 1 else -1).coerceAtLeast(0),
+            pawed = now,
+        )
+        scope.launch {
+            runCatching { api.pawToggle(live.id) }
+                .onSuccess { (has, _) -> pawed = has }
+                .onFailure { e ->
+                    pawed = before.pawed
+                    live = live.copy(likes = before.likes, pawed = before.pawed)
+                    onMessage(e.message ?: "击爪失败")
+                }
+            pawing = false
+        }
+    }
 
     LaunchedEffect(post.id) {
         mine = runCatching { api.me() }.getOrNull()?.username
@@ -345,17 +374,27 @@ private fun InfoBlock(
 
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Filled.Pets, "击爪",
-                Modifier.size(17.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "${live.likes}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !pawing) { paw() }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Pets, "击爪",
+                    Modifier.size(17.dp),
+                    tint = if (pawed) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${live.likes}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (pawed) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.width(18.dp))
             Text(
                 "${live.views} 次浏览",
@@ -372,7 +411,7 @@ private fun InfoBlock(
 
         Spacer(Modifier.height(10.dp))
         Text(
-            "本客户端只读：击爪、评论请到网页版",
+            "击爪走网页版同一接口（POST /today/{id}/paw/toggle）；Today 本身没有评论功能，官方也不给评论按钮",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
         )

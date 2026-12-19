@@ -124,6 +124,8 @@ data class TodayPost(
     val topics: List<Topic> = emptyList(),
     /** 网页版卡片的 data-today-id 用的是 uuid，接口 today_id 是数字，合并时靠它对齐 */
     val uuid: String = "",
+    /** 我自己有没有击过爪 */
+    val pawed: Boolean = false,
     /** 这条 @ 了谁 / 哪个聚会（编辑回填用，服务端详情里带 links） */
     val mentionUsers: List<MentionUser> = emptyList(),
     val mentionGathering: MentionGathering? = null,
@@ -343,6 +345,7 @@ object Parser {
                 ?: metrics?.get("view_count").int() ?: 0,
             date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
             aspect = ratio.coerceIn(0.55f, 1.8f),
+            pawed = o["has_pawed"].bool() || metrics?.get("has_pawed").bool(),
             topics = parseTopics(o["links"].obj()),
             mentionUsers = linkUsers,
             mentionGathering = linkGathering,
@@ -442,6 +445,7 @@ object Parser {
                 ?: metrics?.get("view_count").int() ?: 0,
             date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
             aspect = aspectOf(o),
+            pawed = o["has_pawed"].bool() || metrics?.get("has_pawed").bool(),
             topics = parseTopics(o["links"].obj()),
             mentionUsers = linkUsers,
             mentionGathering = linkGathering,

@@ -274,6 +274,33 @@ class FurApi(private val ctx: Context) {
      * 发一条 Today。caption 要带「今天，」前缀，网页版就是这么传的。
      * 注意：登录令牌是 read 作用域，没有写权限时服务端会拒绝，调用方应回落到网页版。
      */
+    /**
+     * 击爪开关：`POST /api/today/{id}/paw/toggle?platform=web`（网页版同一个接口）。
+     * 匿名会被拒（未提供认证令牌），所以只在已登录时调用。
+     * 返回 (是否已击爪, 是否真的发生变化)
+     */
+    suspend fun pawToggle(id: String): Pair<Boolean, Boolean> {
+        val t = token ?: throw ApiException("登录后才能击爪")
+        val req = Request.Builder()
+            .url(BASE + "/api/today/" + java.net.URLEncoder.encode(id, "UTF-8") + "/paw/toggle?platform=web")
+            .header("Authorization", "Bearer $t")
+            .header("X-Client-Platform", "web")
+            .header("Content-Type", "application/json")
+            .post("null".toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return withContext(Dispatchers.IO) {
+            http.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                if (!resp.isSuccessful || obj?.get("success").bool() == false) {
+                    throw ApiException(obj?.get("message").str() ?: writeHint(resp.code))
+                }
+                val d = obj?.get("data").obj()
+                (d?.get("has_pawed").bool() ?: false) to (d?.get("changed").bool() ?: false)
+            }
+        }
+    }
+
     /** @ 提及的候选：人 / 话题圈 / 聚会（需要登录令牌，匿名会被拒） */
     suspend fun mentions(q: String = "", limit: Int = 8, recentLimit: Int = 4): Mentions =
         Parser.mentions(
