@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -23,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -69,7 +67,7 @@ data class PageTab(
     val icon: ImageVector get() = kind.icon
 }
 
-/** 组色：只用 M3 的色板角色，深浅色主题下都成立 */
+/** 组色：只取 M3 色板角色，深浅色主题下都成立 */
 @Composable
 fun groupColor(name: String): Color {
     val s = MaterialTheme.colorScheme
@@ -110,8 +108,9 @@ object TabStore {
 }
 
 /**
- * 标签条：照 Chrome 桌面版的样子 —— 相邻标签贴着、选中的抬成 surface、
- * 鼠标悬停才露出关闭钮、右侧固定新建。支持左右拖动排序、上下拖动移出分组。
+ * 标签条（大屏专用）。视觉参照 Chrome 桌面版的实际形态：
+ * 相邻标签 2dp 缝、选中的抬成 surface 底、悬停才露关闭钮、右侧固定新建。
+ * 分组不用文字标签，只用一枚「色点 + 数量」的小胶囊，避免标签条被碎屑塞满。
  */
 @Composable
 fun TabStrip(
@@ -129,27 +128,33 @@ fun TabStrip(
 ) {
     val visible = tabs.filter { t -> t.group == null || t.group !in collapsed }
 
-    Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(
+            Modifier.height(52.dp).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(
                 Modifier
                     .weight(1f)
                     .horizontalScroll(rememberScrollState())
-                    .padding(start = 6.dp, top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.Bottom,
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 var lastGroup: String? = null
-                visible.forEach { t ->
+                visible.forEachIndexed { index, t ->
                     val g = t.group
-                    if (g != null && g != lastGroup) {
-                        GroupChip(
+                    val firstOfGroup = g != null && g != lastGroup
+                    if (firstOfGroup && index > 0) Spacer(Modifier.width(10.dp))
+                    if (firstOfGroup && g != null) {
+                        GroupDot(
                             name = g,
                             count = tabs.count { it.group == g },
                             onClick = { onToggleGroup(g) },
                         )
+                        Spacer(Modifier.width(6.dp))
                     }
                     lastGroup = g
+
                     TabChip(
                         tab = t,
                         active = t.id == activeId,
@@ -159,14 +164,13 @@ fun TabStrip(
                         onMove = onMove,
                         onSetGroup = onSetGroup,
                     )
+                    if (index != visible.lastIndex) Spacer(Modifier.width(2.dp))
                 }
             }
 
-            VerticalDivider(Modifier.height(22.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Box(
                 Modifier
-                    .padding(horizontal = 6.dp)
-                    .size(30.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onNewTab),
                 contentAlignment = Alignment.Center,
@@ -174,7 +178,7 @@ fun TabStrip(
                 Icon(
                     Icons.Filled.Add,
                     "新建标签页",
-                    Modifier.size(16.dp),
+                    Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -182,25 +186,25 @@ fun TabStrip(
     }
 }
 
+/** 组标识：只有色点 + 数量，点一下折叠/展开 */
 @Composable
-private fun GroupChip(name: String, count: Int, onClick: () -> Unit) {
+private fun GroupDot(name: String, count: Int, onClick: () -> Unit) {
     val color = groupColor(name)
     Row(
         Modifier
-            .padding(end = 4.dp)
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.16f))
+            .background(color.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(5.dp))
+        Spacer(Modifier.width(4.dp))
         Text(
-            "$name $count",
+            "$count",
             fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
         )
     }
 }
@@ -222,13 +226,15 @@ private fun TabChip(
     Surface(
         onClick = onClick,
         interactionSource = interaction,
-        shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 2.dp, bottomEnd = 2.dp),
-        color = if (active) MaterialTheme.colorScheme.surface
-        else if (hovered) MaterialTheme.colorScheme.surfaceContainerHigh
-        else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small,
+        color = when {
+            active -> MaterialTheme.colorScheme.surface
+            hovered -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> Color.Transparent
+        },
         modifier = Modifier
-            .height(36.dp)
-            .widthIn(min = 130.dp, max = 230.dp)
+            .height(34.dp)
+            .widthIn(min = 132.dp, max = 224.dp)
             .pointerInput(tab.id) {
                 var dx = 0f
                 var dy = 0f
@@ -254,20 +260,20 @@ private fun TabChip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (grouped) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(5.dp).clip(CircleShape).background(color))
+                Spacer(Modifier.width(7.dp))
             }
             Icon(
                 tab.icon,
                 null,
-                Modifier.size(13.dp),
-                tint = if (active) MaterialTheme.colorScheme.primary
+                Modifier.size(14.dp),
+                tint = if (active) MaterialTheme.colorScheme.onSurface
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(7.dp))
             Text(
                 tab.title,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -277,7 +283,7 @@ private fun TabChip(
             )
             Box(
                 Modifier
-                    .size(20.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
@@ -286,7 +292,7 @@ private fun TabChip(
                     Icon(
                         Icons.Filled.Close,
                         "关闭标签页",
-                        Modifier.size(12.dp),
+                        Modifier.size(13.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -306,7 +312,7 @@ fun NewTabSheet(onPick: (PageKind) -> Unit) {
     )
     Column(Modifier.padding(20.dp)) {
         Text("新建标签页", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         entries.forEach { (kind, label, desc) ->
             Surface(
                 onClick = { onPick(kind) },
@@ -315,13 +321,14 @@ fun NewTabSheet(onPick: (PageKind) -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             ) {
                 Row(
-                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(kind.icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
+                    Icon(kind.icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(label, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             desc,
                             style = MaterialTheme.typography.bodySmall,

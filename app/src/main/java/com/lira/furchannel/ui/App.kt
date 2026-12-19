@@ -64,9 +64,9 @@ private val NAV = listOf(
     NavEntry(PageKind.MINE, "我的", Icons.Filled.Person),
 )
 
-private const val RAIL_COLLAPSED = 96f
-private const val RAIL_MIN = 96f
-private const val RAIL_MAX = 320f
+private const val RAIL_COLLAPSED = 76f
+private const val RAIL_MIN = 220f
+private const val RAIL_MAX = 300f
 
 @Composable
 fun AppRoot(
@@ -164,6 +164,12 @@ fun AppRoot(
         activeId = t.id
     }
 
+    // 点导航项：同类页面只保留一个标签（多开靠帖子详情，不靠重复的首页）
+    val pickKind: (PageKind) -> Unit = { kind ->
+        val exist = tabs.firstOrNull { it.kind == kind }
+        if (exist != null) activeId = exist.id else newTab(kind)
+    }
+
     val closeTab: (String) -> Unit = { id ->
         val idx = tabs.indexOfFirst { it.id == id }
         val left = tabs.filterNot { it.id == id }
@@ -182,12 +188,16 @@ fun AppRoot(
         val wide = maxWidth >= 840.dp
         val compact = maxWidth < 600.dp
         val columns = when {
-            maxWidth < 700.dp -> 2
-            maxWidth < 1000.dp -> 3
-            maxWidth < 1400.dp -> 4
-            else -> 5
+            maxWidth < 600.dp -> 1
+            maxWidth < 900.dp -> 2
+            maxWidth < 1280.dp -> 3
+            else -> 4
         }
-        val contentMax = if (maxWidth >= 1600.dp) 1500.dp else 1240.dp
+        val contentMax = when {
+            maxWidth >= 1800.dp -> 1560.dp
+            maxWidth >= 1280.dp -> 1200.dp
+            else -> 980.dp
+        }
 
         val openPost: (TodayPost) -> Unit = { p ->
             if (wide) {
@@ -230,45 +240,6 @@ fun AppRoot(
                     }
                 },
         ) {
-            AppTopBar(
-                title = activeTab.title,
-                wide = wide,
-                onReload = { message = "下拉刷新或点各页右上角的刷新按钮" },
-                onNewTab = { showNewTab = true },
-                onOpenLogin = { showLogin = true },
-                loggedIn = loggedIn,
-            )
-
-            if (wide) {
-                TabStrip(
-                    tabs = tabs,
-                    activeId = activeId,
-                    autoGroup = autoGroup,
-                    collapsed = collapsedGroups,
-                    onSelect = { activeId = it },
-                    onClose = closeTab,
-                    onNewTab = { showNewTab = true },
-                    onMove = { id, d ->
-                        val i = tabs.indexOfFirst { it.id == id }
-                        val j = i + d
-                        if (i >= 0 && j in tabs.indices) {
-                            val l = tabs.toMutableList()
-                            val tmp = l[i]
-                            l[i] = l[j]
-                            l[j] = tmp
-                            tabs = l
-                        }
-                    },
-                    onSetGroup = { id, g ->
-                        tabs = tabs.map { if (it.id == id) it.copy(group = g) else it }
-                    },
-                    onToggleGroup = { g ->
-                        collapsedGroups = if (g in collapsedGroups) collapsedGroups - g
-                        else collapsedGroups + g
-                    },
-                )
-            }
-
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (!compact) {
                     SideNav(
@@ -281,48 +252,80 @@ fun AppRoot(
                         },
                         onWidthChange = { railWidth = it },
                         onWidthCommit = { w -> prefs.edit().putFloat("rail_width", w).apply() },
-                        onPick = { kind ->
-                            val exist = tabs.firstOrNull { it.kind == kind }
-                            if (exist != null) activeId = exist.id else newTab(kind)
-                        },
+                        onPick = pickKind,
+                        loggedIn = loggedIn,
+                        me = profile,
+                        onAccount = { if (loggedIn) pickKind(PageKind.MINE) else showLogin = true },
                     )
                 }
 
-                Box(
-                    Modifier.weight(1f).fillMaxHeight(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    Box(
-                        Modifier
-                            .widthIn(max = contentMax)
-                            .fillMaxWidth()
-                            .fillMaxHeight(),
-                    ) {
-                        PageHost(
-                            tab = activeTab,
-                            api = api,
-                            vdp = vdp,
-                            favs = favs,
-                            favVersion = favVersion,
-                            loggedIn = loggedIn,
-                            dynamicColor = dynamicColor,
-                            columns = columns,
-                            postCache = postCache,
-                            onPostLoaded = { postCache = postCache + (it.id to it) },
-                            onOpenPost = openPost,
-                            onOpenProfile = openProfile,
-                            onLogin = { showLogin = true },
-                            onOpenFavs = { showFavs = true },
-                            onToggleDynamic = onToggleDynamic,
-                            restoreTabs = restoreTabs,
-                            onToggleRestoreTabs = onToggleRestoreTabs,
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (!compact) {
+                        TabStrip(
+                            tabs = tabs,
+                            activeId = activeId,
                             autoGroup = autoGroup,
-                            onToggleAutoGroup = onToggleAutoGroup,
-                            onOpenWeb = openWeb,
-                            onLogout = { api.token = null; loggedIn = false },
-                            onBack = { if (tabs.size > 1) closeTab(activeId) },
-                            onToggleFav = { p -> favs.toggle(p); favVersion++ },
+                            collapsed = collapsedGroups,
+                            onSelect = { activeId = it },
+                            onClose = closeTab,
+                            onNewTab = { showNewTab = true },
+                            onMove = { id, d ->
+                                val i = tabs.indexOfFirst { it.id == id }
+                                val j = i + d
+                                if (i >= 0 && j in tabs.indices) {
+                                    val l = tabs.toMutableList()
+                                    val tmp = l[i]
+                                    l[i] = l[j]
+                                    l[j] = tmp
+                                    tabs = l
+                                }
+                            },
+                            onSetGroup = { id, g ->
+                                tabs = tabs.map { if (it.id == id) it.copy(group = g) else it }
+                            },
+                            onToggleGroup = { g ->
+                                collapsedGroups = if (g in collapsedGroups) collapsedGroups - g
+                                else collapsedGroups + g
+                            },
                         )
+                    }
+
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Box(
+                            Modifier
+                                .widthIn(max = contentMax)
+                                .fillMaxWidth()
+                                .fillMaxHeight(),
+                        ) {
+                            PageHost(
+                                tab = activeTab,
+                                api = api,
+                                vdp = vdp,
+                                favs = favs,
+                                favVersion = favVersion,
+                                loggedIn = loggedIn,
+                                dynamicColor = dynamicColor,
+                                columns = columns,
+                                postCache = postCache,
+                                onPostLoaded = { postCache = postCache + (it.id to it) },
+                                onOpenPost = openPost,
+                                onOpenProfile = openProfile,
+                                onLogin = { showLogin = true },
+                                onOpenFavs = { showFavs = true },
+                                onToggleDynamic = onToggleDynamic,
+                                restoreTabs = restoreTabs,
+                                onToggleRestoreTabs = onToggleRestoreTabs,
+                                autoGroup = autoGroup,
+                                onToggleAutoGroup = onToggleAutoGroup,
+                                onOpenWeb = openWeb,
+                                onLogout = { api.token = null; loggedIn = false },
+                                onBack = { if (tabs.size > 1) closeTab(activeId) },
+                                onToggleFav = { p -> favs.toggle(p); favVersion++ },
+                            )
+                        }
                     }
                 }
             }
@@ -332,10 +335,7 @@ fun AppRoot(
                     NAV.forEach { n ->
                         NavigationBarItem(
                             selected = activeTab.kind == n.kind,
-                            onClick = {
-                                val exist = tabs.firstOrNull { it.kind == n.kind }
-                                if (exist != null) activeId = exist.id else newTab(n.kind)
-                            },
+                            onClick = { pickKind(n.kind) },
                             icon = { Icon(n.icon, n.label) },
                             label = { Text(n.label, fontSize = 11.sp) },
                         )
@@ -425,64 +425,11 @@ fun AppRoot(
     }
 }
 
-@Composable
-private fun AppTopBar(
-    title: String,
-    wide: Boolean,
-    onReload: () -> Unit,
-    onNewTab: () -> Unit,
-    onOpenLogin: () -> Unit,
-    loggedIn: Boolean,
-) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "兽名片",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            if (wide) {
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "/",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    title,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            if (!loggedIn) {
-                TextButton(onClick = onOpenLogin) { Text("登录", fontSize = 12.sp) }
-            }
-            IconButton(onClick = onReload, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.Refresh, "刷新", Modifier.size(15.dp))
-            }
-            if (wide) {
-                IconButton(onClick = onNewTab, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Add, "新建标签页", Modifier.size(16.dp))
-                }
-            }
-        }
-    }
-}
-
 /**
- * 侧边导航：照 Google 时钟桌面版的做法 —— 选中项是整行胶囊（surfaceContainerHighest），
- * 未选中完全透明，图标 18dp + 文字 labelLarge，行高 40dp。
- * 另外保留折叠与拖拽改宽（这两点是本项目自己的需求，官方时钟没有）。
+ * 侧边导航（M3 navigation drawer 的常驻形态）。
+ * 顶部是品牌行（图标 + 兽名片 + 折叠钮），下面是 40dp 高的胶囊导航项；
+ * 选中项是 secondaryContainer 整行胶囊 —— 这是 M3 规范里导航项的标准表达。
+ * 拖右缘可以改宽（220–300dp），折叠后只剩图标。
  */
 @Composable
 private fun SideNav(
@@ -493,6 +440,9 @@ private fun SideNav(
     onWidthChange: (Float) -> Unit,
     onWidthCommit: (Float) -> Unit,
     onPick: (PageKind) -> Unit,
+    loggedIn: Boolean,
+    me: Profile?,
+    onAccount: () -> Unit,
 ) {
     val density = LocalDensity.current
     val target = if (expanded) width else RAIL_COLLAPSED
@@ -503,66 +453,165 @@ private fun SideNav(
             Column(
                 Modifier
                     .width(animated)
-                    .fillMaxHeight()
-                    .padding(vertical = 8.dp),
+                    .fillMaxHeight(),
             ) {
+                // 品牌行
                 Row(
-                    Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(start = if (expanded) 20.dp else 0.dp, end = if (expanded) 8.dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (expanded) Arrangement.End else Arrangement.Center,
+                    horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center,
                 ) {
-                    IconButton(onClick = onToggle, modifier = Modifier.size(32.dp)) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Tv,
+                            null,
+                            Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    if (expanded) {
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "兽名片",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onToggle, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                Icons.Filled.Menu,
+                                "收起侧边栏",
+                                Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (!expanded) {
+                    IconButton(onClick = onToggle, modifier = Modifier.align(Alignment.CenterHorizontally).size(36.dp)) {
                         Icon(
                             Icons.Filled.Menu,
-                            if (expanded) "收起侧边栏" else "展开侧边栏",
-                            Modifier.size(17.dp),
+                            "展开侧边栏",
+                            Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+
+                Spacer(Modifier.height(8.dp))
+
                 NAV.forEach { n ->
                     val selected = activeKind == n.kind
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 1.dp)
-                            .height(40.dp)
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .height(44.dp)
                             .clip(CircleShape)
                             .background(
-                                if (selected) MaterialTheme.colorScheme.surfaceContainerHighest
+                                if (selected) MaterialTheme.colorScheme.secondaryContainer
                                 else Color.Transparent
                             )
                             .clickable { onPick(n.kind) }
-                            .padding(horizontal = if (expanded) 12.dp else 0.dp),
+                            .padding(horizontal = if (expanded) 16.dp else 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center,
                     ) {
                         Icon(
                             n.icon,
                             n.label,
-                            Modifier.size(18.dp),
-                            tint = if (selected) MaterialTheme.colorScheme.onSurface
+                            Modifier.size(20.dp),
+                            tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (expanded) {
-                            Spacer(Modifier.width(14.dp))
+                            Spacer(Modifier.width(16.dp))
                             Text(
                                 n.label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
+
+                Spacer(Modifier.weight(1f))
+
+                // 底部账号区（Google 应用的常驻做法）
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .height(56.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAccount)
+                        .padding(horizontal = if (expanded) 12.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center,
+                ) {
+                    if (me != null && loggedIn) {
+                        Avatar(me.avatar, 28.dp)
+                        if (expanded) {
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    me.displayName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "@${me.username}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Person,
+                                null,
+                                Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (expanded) {
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                "登录兽频道",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
 
         if (expanded) {
             Box(
                 Modifier
-                    .width(6.dp)
+                    .width(4.dp)
                     .fillMaxHeight()
                     .draggable(
                         orientation = Orientation.Horizontal,

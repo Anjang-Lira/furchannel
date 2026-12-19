@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
             val base = LocalDensity.current
             val screenW = LocalConfiguration.current.screenWidthDp
             val density = remember(base, screenW) {
-                if (screenW >= 840) Density(base.density * 0.82f, base.fontScale / 0.82f) else base
+                if (screenW >= 600) Density(base.density * 0.86f, base.fontScale / 0.86f) else base
             }
 
             CompositionLocalProvider(LocalDensity provides density) {
