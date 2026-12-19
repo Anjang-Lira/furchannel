@@ -249,7 +249,7 @@ fun LoginScreen(
         ) {
             TextButton(onClick = {
                 runCatching {
-                    c.startActivity(
+                    ctx.startActivity(
                         Intent(Intent.ACTION_VIEW, Uri.parse("${FurApi.SITE}/login"))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
