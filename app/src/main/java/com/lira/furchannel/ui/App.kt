@@ -85,6 +85,8 @@ fun AppRoot(
     themeMode: String = "system",
     onThemeMode: (String) -> Unit = {},
     webPostEnabled: Boolean = false,
+    pawEnabled: Boolean = true,
+    onTogglePaw: (Boolean) -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit = {},
     deepLink: Uri? = null,
     onDeepLinkHandled: () -> Unit = {},
@@ -270,6 +272,7 @@ fun AppRoot(
                     onOpenPost = openPost,
                     onEdit = { stack.add(Overlay.Edit(it)) },
                     onMessage = { message = it },
+                    pawAllowed = pawEnabled,
                 )
 
                 is Overlay.User -> DetailScreen(
@@ -315,6 +318,8 @@ fun AppRoot(
                     onOpenWeb = openWeb,
                     onMessage = { message = it },
                     webPostEnabled = webPostEnabled,
+                    pawEnabled = pawEnabled,
+                    onTogglePaw = onTogglePaw,
                     onToggleWebPost = onToggleWebPost,
                     onOpenWebPost = { stack.add(Overlay.Write) },
                 )

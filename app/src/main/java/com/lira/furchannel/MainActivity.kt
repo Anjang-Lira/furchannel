@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
             }
             // 扩展开关：默认关闭，只在你打开后才注册入口
             var webPost by remember { mutableStateOf(prefs.getBoolean("ext_web_post", false)) }
+            // Today 互动扩展：击爪（评论官方没有接口，见设置页说明）
+            var extPaw by remember { mutableStateOf(prefs.getBoolean("ext_paw", true)) }
             val dark = when (themeMode) {
                 "light" -> false
                 "dark" -> true
@@ -72,6 +74,11 @@ class MainActivity : ComponentActivity() {
                         onToggleWebPost = { on ->
                             webPost = on
                             prefs.edit().putBoolean("ext_web_post", on).apply()
+                        },
+                        pawEnabled = extPaw,
+                        onTogglePaw = { on ->
+                            extPaw = on
+                            prefs.edit().putBoolean("ext_paw", on).apply()
                         },
                         deepLink = pendingLink,
                         onDeepLinkHandled = { pendingLink = null },

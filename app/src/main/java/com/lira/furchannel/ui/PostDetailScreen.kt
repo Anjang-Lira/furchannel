@@ -48,6 +48,8 @@ fun PostDetailScreen(
     /** 只有自己的帖子才会拿到这个回调 */
     onEdit: ((TodayPost) -> Unit)? = null,
     onMessage: (String) -> Unit = {},
+    /** 「Today 互动」扩展开关：关掉后击爪只显示数字，不可点 */
+    pawAllowed: Boolean = true,
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
@@ -166,7 +168,10 @@ fun PostDetailScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             Column(Modifier.width(360.dp)) {
-                                InfoBlock(live, onOpenProfile, compact = true)
+                                InfoBlock(
+                                    live, onOpenProfile, compact = true,
+                                    pawed = pawed, pawing = pawing, pawAllowed = pawAllowed, onPaw = ::paw,
+                                )
                             }
                         }
                     }
@@ -233,7 +238,10 @@ fun PostDetailScreen(
                     item("body") {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                             Column(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
-                                InfoBlock(live, onOpenProfile, compact = false)
+                                InfoBlock(
+                                    live, onOpenProfile, compact = false,
+                                    pawed = pawed, pawing = pawing, pawAllowed = pawAllowed, onPaw = ::paw,
+                                )
                             }
                         }
                     }
@@ -328,6 +336,10 @@ private fun InfoBlock(
     live: TodayPost,
     onOpenProfile: (Profile) -> Unit,
     compact: Boolean,
+    pawed: Boolean = false,
+    pawing: Boolean = false,
+    pawAllowed: Boolean = true,
+    onPaw: () -> Unit = {},
 ) {
     Column(
         Modifier
@@ -378,7 +390,7 @@ private fun InfoBlock(
             Row(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = !pawing) { paw() }
+                    .clickable(enabled = pawAllowed && !pawing) { onPaw() }
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -412,7 +424,11 @@ private fun InfoBlock(
 
         Spacer(Modifier.height(10.dp))
         Text(
-            "击爪走网页版同一接口（POST /today/{id}/paw/toggle）；Today 本身没有评论功能，官方也不给评论按钮",
+            if (pawAllowed) {
+                "击爪走网页版同一接口（POST /today/{id}/paw/toggle）；Today 没有评论接口，服务端 /today/{id}/comments 直接 404"
+            } else {
+                "「Today 互动」扩展已关闭，击爪只显示数字。可在 设置 → 扩展 里打开"
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
         )

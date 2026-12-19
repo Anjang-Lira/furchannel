@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Timeline
@@ -60,6 +62,8 @@ fun SettingsScreen(
     onOpenWeb: (String) -> Unit,
     onMessage: (String) -> Unit,
     webPostEnabled: Boolean = false,
+    pawEnabled: Boolean = true,
+    onTogglePaw: (Boolean) -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit = {},
     onOpenWebPost: () -> Unit = {},
 ) {
@@ -120,6 +124,8 @@ fun SettingsScreen(
 
             SettingPage.EXTRAS -> ExtrasPage(
                 webPostEnabled = webPostEnabled,
+                pawEnabled = pawEnabled,
+                onTogglePaw = onTogglePaw,
                 onToggleWebPost = onToggleWebPost,
                 onOpenWebPost = onOpenWebPost,
             )
@@ -177,7 +183,7 @@ private fun RootPage(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text("扩展") },
-                    supportingContent = { Text("可开关的 Beta 扩展，含 Today 编辑及发布") },
+                    supportingContent = { Text("可开关的 Beta 扩展：Today 编辑及发布、Today 互动") },
                     leadingContent = { Icon(Icons.Filled.Extension, null) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -354,6 +360,8 @@ private fun CachePage(
 @Composable
 private fun ExtrasPage(
     webPostEnabled: Boolean,
+    pawEnabled: Boolean = true,
+    onTogglePaw: (Boolean) -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit,
     onOpenWebPost: () -> Unit,
 ) {
@@ -384,6 +392,35 @@ private fun ExtrasPage(
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("Today 互动") },
+                    supportingContent = {
+                        Text(
+                            if (pawEnabled) "详情页可以原生击爪：POST /today/{id}/paw/toggle，乐观更新，失败回滚"
+                            else "击爪只能看不能点。打开后详情页的爪印可直接击",
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.Pets, null) },
+                    trailingContent = {
+                        Switch(checked = pawEnabled, onCheckedChange = onTogglePaw)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("评论") },
+                    supportingContent = {
+                        Text("官方 Today 没有评论：接口 /today/{id}/comments、/comment、/comments 全部 404，comment_count 恒为 0。所以本扩展不提供评论，也不造假按钮")
+                    },
+                    leadingContent = { Icon(Icons.Filled.Info, null) },
+                    trailingContent = {
+                        Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                            Text("官方未开放", modifier = Modifier.padding(horizontal = 6.dp))
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
                 if (webPostEnabled) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     ListItem(
@@ -400,7 +437,7 @@ private fun ExtrasPage(
         }
         item {
             Text(
-                "开放平台只提供读接口，网页发帖是在官方页面上完成的，本 App 不代提交、不保存你的密码。",
+                "发帖、编辑、击爪都走网页版自己的接口，不经过任何第三方服务器；不保存你的密码，令牌只存在本机。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
