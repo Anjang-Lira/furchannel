@@ -12,8 +12,8 @@ android {
         applicationId = "com.lira.furchannel"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.6.0-early"
+        versionCode = 7
+        versionName = "0.6.1-early"
 
         // 开放平台凭据：CI 用 Repository secret 注入，绝不写进仓库
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
@@ -22,9 +22,24 @@ android {
         buildConfigField("String", "VDP_APP_SECRET", "\"$vdpSecret\"")
     }
 
+    signingConfigs {
+        // 固定签名：仓库内的 keystore，保证每次 CI 构建的证书一致，
+        // 版本之间可以直接覆盖安装、不丢数据（登录态、收藏、设置都在 prefs 里）。
+        create("stable") {
+            storeFile = file("keystore/furchannel.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "furchannel2026"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "furchannel"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "furchannel2026"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
 
