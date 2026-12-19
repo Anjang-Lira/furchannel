@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.lira.furchannel.data.FurApi
@@ -37,6 +38,7 @@ fun PostDetailScreen(
     onBack: () -> Unit,
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost, Rect?) -> Unit,
+    maxImageHeight: Dp = 420.dp,
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
@@ -98,20 +100,30 @@ fun PostDetailScreen(
 
             live.images.forEachIndexed { i, url ->
                 item("img-$i") {
-                    // 按真实比例整幅展示：宽屏列宽已限死，竖图就往下滚，
-                    // 不再靠「封顶高度 + Fit」把两侧填成灰边
-                    AsyncImage(
-                        model = url,
-                        contentDescription = null,
-                        modifier = Modifier
+                    BoxWithConstraints(
+                        Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                            .aspectRatio(
-                                if (live.images.size == 1) live.aspect.coerceIn(0.6f, 1.8f) else 1f
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        val ratio = if (live.images.size == 1) {
+                            live.aspect.coerceIn(0.6f, 1.8f)
+                        } else 1f
+                        // 同时受列宽和屏高约束：取能整幅放下的最大尺寸，居中摆，
+                        // 不再 fillMaxWidth + Fit 撑出一块带底色的灰板
+                        val h = (maxWidth / ratio).coerceAtMost(maxImageHeight)
+                        val w = h * ratio
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                            AsyncImage(
+                                model = url,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .width(w)
+                                    .height(h)
+                                    .clip(MaterialTheme.shapes.medium),
+                                contentScale = ContentScale.Fit,
                             )
-                            .clip(MaterialTheme.shapes.medium),
-                        contentScale = ContentScale.Fit,
-                    )
+                        }
+                    }
                 }
             }
 

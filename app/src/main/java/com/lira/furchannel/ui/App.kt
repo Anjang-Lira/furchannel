@@ -236,6 +236,9 @@ fun AppRoot(
                     api = api,
                     vdp = vdp,
                     post = shown.post,
+                    // 大屏不该让一张图铺满整屏：按屏幕高度给上限，整幅可见、不用滚
+                    maxImageHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.62f)
+                        .coerceIn(300.dp, 620.dp),
                     onBack = { popOverlay() },
                     onOpenProfile = { u ->
                         stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
@@ -317,8 +320,8 @@ fun AppRoot(
         ) { padding ->
             if (wide) {
                 // 没有选中项时列表居中铺到阅读宽度；选中后列表收成左栏、详情占满右侧。
-                val listWide = (maxWidth - 88.dp).coerceIn(0.dp, 760.dp)
-                val listNarrow = (maxWidth * 0.34f).coerceIn(360.dp, 520.dp)
+                val listWide = (maxWidth - 88.dp).coerceIn(0.dp, 620.dp)
+                val listNarrow = (maxWidth * 0.30f).coerceIn(340.dp, 460.dp)
                 val listWidth by animateDpAsState(
                     targetValue = if (top == null) listWide else listNarrow,
                     animationSpec = tween(320, easing = FastOutSlowInEasing),
@@ -386,7 +389,7 @@ fun AppRoot(
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
-                                        .widthIn(max = 780.dp)
+                                        .widthIn(max = 680.dp)
                                         .fillMaxHeight(),
                                 ) { pane(top) }
                             }

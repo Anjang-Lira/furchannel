@@ -203,10 +203,16 @@ internal fun PostCard(
 
             if (!img.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
+                // 卡片图给个高度上限：大屏上一张竖图不该占满整屏。
+                // 超出时把显示比例往下拉（Crop 掉边上），而不是让卡片无限变高。
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val maxH = 460.dp
+                    val minRatio = maxWidth / maxH
+                    val ratio = post.aspect.coerceIn(0.7f, 1.6f).coerceAtLeast(minRatio)
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(post.aspect.coerceIn(0.7f, 1.6f))
+                        .aspectRatio(ratio)
                         .clip(MaterialTheme.shapes.large),
                 ) {
                     AsyncImage(
@@ -229,6 +235,7 @@ internal fun PostCard(
                             )
                         }
                     }
+                }
                 }
             }
 
