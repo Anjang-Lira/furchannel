@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -157,172 +158,254 @@ fun AppRoot(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackHost) },
-        bottomBar = {
-            NavigationBar {
-                Dest.entries.forEach { d ->
-                    NavigationBarItem(
-                        selected = dest == d.name,
-                        onClick = { dest = d.name },
-                        icon = { Icon(d.icon, contentDescription = null) },
-                        label = { Text(d.label) },
-                    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 宽度分档：手机竖屏 / 横向手机 < 720dp，平板、桌面模式、折叠屏展开 >= 720dp
+        val wide = maxWidth >= 720.dp
+        val top = stack.lastOrNull()
+
+        /* ---------- 四页内容 ---------- */
+        val tabs: @Composable () -> Unit = {
+            when (Dest.valueOf(dest)) {
+                Dest.HOME -> TodayScreen(
+                    api = api,
+                    vdp = vdp,
+                    onOpenProfile = openProfile,
+                    onOpenPost = openPost,
+                )
+
+                Dest.GATHER -> GatheringScreen(
+                    vdp = vdp,
+                    loggedIn = loggedIn,
+                    onLogin = { showLogin = true },
+                    onOpenWeb = openWeb,
+                )
+
+                Dest.EXPLORE -> ExploreScreen(
+                    api = api,
+                    vdp = vdp,
+                    onOpenProfile = openProfile,
+                )
+
+                Dest.MINE -> MineScreen(
+                    api = api,
+                    vdp = vdp,
+                    loggedIn = loggedIn,
+                    me = me,
+                    onMeLoaded = { me = it },
+                    favCount = favs.count(),
+                    dynamicColor = dynamicColor,
+                    onToggleDynamic = onToggleDynamic,
+                    onLogin = { showLogin = true },
+                    onLogout = {
+                        api.token = null
+                        loggedIn = false
+                        me = null
+                    },
+                    onOpen = openProfile,
+                    onOpenFavs = { stack.add(Overlay.Favs) },
+                    onOpenWeb = openWeb,
+                    onMessage = { message = it },
+                )
+            }
+        }
+
+        /* ---------- 覆盖层内容（详情 / 主页 / 收藏） ---------- */
+        val pane: @Composable (Overlay) -> Unit = { shown ->
+            when (shown) {
+                is Overlay.Post -> PostDetailScreen(
+                    api = api,
+                    vdp = vdp,
+                    post = shown.post,
+                    onBack = { popOverlay() },
+                    onOpenProfile = { u ->
+                        stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
+                    },
+                    onOpenPost = openPost,
+                )
+
+                is Overlay.User -> DetailScreen(
+                    api = api,
+                    seed = shown.seed,
+                    profileKey = shown.key,
+                    loggedIn = loggedIn,
+                    isFav = favs.contains(shown.seed.username),
+                    onToggleFav = { p -> favs.toggle(p); favVersion++ },
+                    onBack = { popOverlay() },
+                    onLogin = { showLogin = true },
+                    onOpenPost = openPost,
+                    onOpenWeb = openWeb,
+                    onReadWeb = { url -> probe.read(url) },
+                )
+
+                Overlay.Favs -> FavoritesScreen(
+                    favs = favs,
+                    version = favVersion,
+                    onBack = { popOverlay() },
+                    onOpen = { p -> stack.add(Overlay.User(p.username.ifBlank { p.id }, p)) },
+                )
+            }
+        }
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackHost) },
+            bottomBar = {
+                // 大屏改用左侧 NavigationRail，底部导航只留给手机
+                if (!wide) {
+                    NavigationBar {
+                        Dest.entries.forEach { d ->
+                            NavigationBarItem(
+                                selected = dest == d.name,
+                                onClick = { dest = d.name },
+                                icon = { Icon(d.icon, contentDescription = null) },
+                                label = { Text(d.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            if (wide) {
+                Row(Modifier.fillMaxSize().padding(padding)) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        header = {
+                            Box(
+                                Modifier
+                                    .padding(top = 12.dp, bottom = 6.dp)
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Tv, null,
+                                    Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        },
+                    ) {
+                        Spacer(Modifier.height(6.dp))
+                        Dest.entries.forEach { d ->
+                            NavigationRailItem(
+                                selected = dest == d.name,
+                                onClick = { dest = d.name },
+                                icon = { Icon(d.icon, contentDescription = null) },
+                                label = { Text(d.label) },
+                            )
+                        }
+                    }
+
+                    VerticalDivider()
+
+                    Box(
+                        Modifier
+                            .weight(if (top == null) 1f else 0.85f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        // 列表列自己再限一层宽度，宽屏上不会把一行拉成一条横线
+                        Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) { tabs() }
+                    }
+
+                    if (top != null) {
+                        VerticalDivider()
+                        Surface(
+                            modifier = Modifier.weight(1.15f).fillMaxHeight(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            AnimatedContent(
+                                targetState = top,
+                                transitionSpec = {
+                                    (slideInHorizontally { it / 6 } + fadeIn(tween(160))) togetherWith
+                                        fadeOut(tween(120))
+                                },
+                                label = "pane",
+                            ) { shown -> pane(shown) }
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .background(MaterialTheme.colorScheme.background),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    // 手机：内容最宽 600dp 居中
+                    Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) { tabs() }
                 }
             }
-        },
-    ) { padding ->
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            // 手机版布局：内容最宽 600dp 居中，在平板上不会拉成一条长横线
-            Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
-                when (Dest.valueOf(dest)) {
-                    Dest.HOME -> TodayScreen(
-                        api = api,
-                        vdp = vdp,
-                        onOpenProfile = openProfile,
-                        onOpenPost = openPost,
-                    )
+        }
 
-                    Dest.GATHER -> GatheringScreen(
-                        vdp = vdp,
-                        loggedIn = loggedIn,
-                        onLogin = { showLogin = true },
-                        onOpenWeb = openWeb,
-                    )
+        /* ---------------- 手机：全屏覆盖层 ---------------- */
 
-                    Dest.EXPLORE -> ExploreScreen(
-                        api = api,
-                        vdp = vdp,
-                        onOpenProfile = openProfile,
-                    )
-
-                    Dest.MINE -> MineScreen(
-                        api = api,
-                        vdp = vdp,
-                        loggedIn = loggedIn,
-                        me = me,
-                        onMeLoaded = { me = it },
-                        favCount = favs.count(),
-                        dynamicColor = dynamicColor,
-                        onToggleDynamic = onToggleDynamic,
-                        onLogin = { showLogin = true },
-                        onLogout = {
-                            api.token = null
-                            loggedIn = false
-                            me = null
-                        },
-                        onOpen = openProfile,
-                        onOpenFavs = { stack.add(Overlay.Favs) },
-                        onOpenWeb = openWeb,
-                        onMessage = { message = it },
-                    )
+        if (!wide && top != null) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = backProgress
+                        if (p > 0f) {
+                            scaleX = 1f - 0.05f * p
+                            scaleY = 1f - 0.05f * p
+                            translationX = 56.dp.toPx() * p
+                            alpha = 1f - 0.35f * p
+                        }
+                    },
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                AnimatedContent(
+                    targetState = top,
+                    transitionSpec = {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    },
+                    label = "overlay",
+                ) { shown ->
+                    // 详情从被点的那张卡片的位置长出来
+                    if (shown is Overlay.Post) {
+                        ContainerTransform(shown.post.id, shown.origin) { pane(shown) }
+                    } else {
+                        pane(shown)
+                    }
                 }
+            }
+        }
+
+        if (showLogin) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = backProgress
+                        if (p > 0f) {
+                            scaleX = 1f - 0.05f * p
+                            scaleY = 1f - 0.05f * p
+                            alpha = 1f - 0.35f * p
+                        }
+                    },
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                LoginScreen(
+                    api = api,
+                    onDone = {
+                        loggedIn = it
+                        me = null
+                        showLogin = false
+                    },
+                    onCancel = { showLogin = false },
+                )
             }
         }
 
         // 不可见的网页读取宿主：1dp、整层 alpha=0 且裁剪。
-        // 之前只写了 size(1.dp)，WebView 自绘的白底把整个内容区盖住了 —— 四个页面「能点但全白」就是它。
+        // 只写 size(1.dp) 时 WebView 的白底会盖住整个内容区（四个页面「能点但全白」就是它）。
         Box(Modifier.size(1.dp).clipToBounds().graphicsLayer { alpha = 0f }) {
             AndroidView(
                 factory = { probe.create() },
                 modifier = Modifier.size(1.dp),
-            )
-        }
-    }
-
-    /* ---------------- 覆盖层 ---------------- */
-
-    val top = stack.lastOrNull()
-    if (top != null) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = backProgress
-                    if (p > 0f) {
-                        scaleX = 1f - 0.05f * p
-                        scaleY = 1f - 0.05f * p
-                        translationX = 56.dp.toPx() * p
-                        alpha = 1f - 0.35f * p
-                    }
-                },
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            AnimatedContent(
-                targetState = top,
-                transitionSpec = {
-                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-                },
-                label = "overlay",
-            ) { shown ->
-                when (shown) {
-                    is Overlay.Post -> ContainerTransform(shown.post.id, shown.origin) {
-                        PostDetailScreen(
-                            api = api,
-                            vdp = vdp,
-                            post = shown.post,
-                            onBack = { popOverlay() },
-                            onOpenProfile = { u ->
-                                stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
-                            },
-                            onOpenPost = openPost,
-                        )
-                    }
-
-                    is Overlay.User -> DetailScreen(
-                        api = api,
-                        seed = shown.seed,
-                        profileKey = shown.key,
-                        loggedIn = loggedIn,
-                        isFav = favs.contains(shown.seed.username),
-                        onToggleFav = { p -> favs.toggle(p); favVersion++ },
-                        onBack = { popOverlay() },
-                        onLogin = { showLogin = true },
-                        onOpenPost = openPost,
-                        onOpenWeb = openWeb,
-                        onReadWeb = { url -> probe.read(url) },
-                    )
-
-                    Overlay.Favs -> FavoritesScreen(
-                        favs = favs,
-                        version = favVersion,
-                        onBack = { popOverlay() },
-                        onOpen = { p -> stack.add(Overlay.User(p.username.ifBlank { p.id }, p)) },
-                    )
-                }
-            }
-        }
-    }
-
-    if (showLogin) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = backProgress
-                    if (p > 0f) {
-                        scaleX = 1f - 0.05f * p
-                        scaleY = 1f - 0.05f * p
-                        alpha = 1f - 0.35f * p
-                    }
-                },
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            LoginScreen(
-                api = api,
-                onDone = {
-                    loggedIn = it
-                    me = null
-                    showLogin = false
-                },
-                onCancel = { showLogin = false },
             )
         }
     }
