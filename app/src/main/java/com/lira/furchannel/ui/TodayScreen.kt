@@ -45,8 +45,10 @@ fun TodayScreen(
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost, Rect?) -> Unit,
     onRandom: () -> Unit = {},
-    /** 扩展「网页版发帖」打开时才给：null 表示不显示入口 */
+    /** 发帖扩展开着才给：null 表示不显示入口 */
     onCompose: (() -> Unit)? = null,
+    /** 外部要求刷新（比如刚发完一条），值一变就重拉 */
+    refreshKey: Int = 0,
 ) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -81,6 +83,7 @@ fun TodayScreen(
     }
 
     LaunchedEffect(Unit) { if (!loadedOnce) load(false) }
+    LaunchedEffect(refreshKey) { if (refreshKey > 0 && !refreshing) load(true) }
 
     Column(Modifier.fillMaxSize()) {
         Row(

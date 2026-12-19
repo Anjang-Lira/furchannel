@@ -67,7 +67,9 @@ private sealed interface Overlay {
     data object Random : Overlay
     data object Heat : Overlay
     data object Settings : Overlay
-    /** 扩展：网页版发帖（/today 页内的官方编辑器） */
+    /** 扩展：原生发帖（按网页版规格做的原生界面） */
+    data object Write : Overlay
+    /** 扩展兜底：网页版发帖（令牌没有写权限时用） */
     data object WebPost : Overlay
 }
 
@@ -95,6 +97,8 @@ fun AppRoot(
     var favVersion by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var backProgress by remember { mutableFloatStateOf(0f) }
+    // 发帖成功后让今天页重拉一次
+    var feedVersion by remember { mutableIntStateOf(0) }
     val snackHost = remember { SnackbarHostState() }
 
     // 网页兜底：API 没有的字段，用登录态下的网页本身去读（只读、不点不填）
@@ -189,7 +193,7 @@ fun AppRoot(
 
         // 扩展关闭时连入口都不注册：按钮不存在，就没有误触
         val openCompose: (() -> Unit)? = if (webPostEnabled) {
-            ({ stack.add(Overlay.WebPost) })
+            ({ stack.add(Overlay.Write) })
         } else {
             null
         }
@@ -204,6 +208,7 @@ fun AppRoot(
                     onOpenPost = openPost,
                     onRandom = { stack.add(Overlay.Random) },
                     onCompose = openCompose,
+                    refreshKey = feedVersion,
                 )
 
                 Dest.GATHER -> GatheringScreen(
@@ -299,7 +304,18 @@ fun AppRoot(
                     onMessage = { message = it },
                     webPostEnabled = webPostEnabled,
                     onToggleWebPost = onToggleWebPost,
-                    onOpenWebPost = { stack.add(Overlay.WebPost) },
+                    onOpenWebPost = { stack.add(Overlay.Write) },
+                )
+
+                Overlay.Write -> ComposerScreen(
+                    api = api,
+                    onBack = { popOverlay() },
+                    onOpenWeb = { stack.add(Overlay.WebPost) },
+                    onPosted = {
+                        message = "已发布"
+                        feedVersion++
+                        popOverlay()
+                    },
                 )
 
                 Overlay.WebPost -> WebPostScreen(

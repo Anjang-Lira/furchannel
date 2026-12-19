@@ -368,13 +368,13 @@ private fun ExtrasPage(
         item {
             SectionCard("已上线", groupColor) {
                 ListItem(
-                    headlineContent = { Text("网页版发帖") },
+                    headlineContent = { Text("原生发帖") },
                     supportingContent = {
                         Text(
                             if (webPostEnabled) {
-                                "今天页顶栏会出现发帖按钮，打开官方 /today 页撰写与提交"
+                                "今天页顶栏会出现发帖按钮：正文、图片、可见期全在原生界面里完成"
                             } else {
-                                "在官方网页里写 Today，原生只做外壳与登录记忆"
+                                "按网页版规格做的原生发帖：20 字正文、最多 3 图、可见期与安全开关"
                             },
                         )
                     },
@@ -387,9 +387,9 @@ private fun ExtrasPage(
                 if (webPostEnabled) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     ListItem(
-                        headlineContent = { Text("先试一次网页登录") },
+                        headlineContent = { Text("令牌没写权限时用网页版") },
                         supportingContent = {
-                            Text("登录状态保存在本机，和 App 的令牌互不影响")
+                            Text("打开官方 /today 页，登录状态存在本机")
                         },
                         leadingContent = { Icon(Icons.Filled.OpenInNew, null) },
                         modifier = Modifier.clickable(onClick = onOpenWebPost),

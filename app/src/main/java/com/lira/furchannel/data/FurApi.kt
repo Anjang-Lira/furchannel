@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -214,6 +215,106 @@ class FurApi(private val ctx: Context) {
         token = t
         val u = data["user"].obj() ?: data["account"].obj()
         return u?.let { Parser.profile(it) } ?: me(t)
+    }
+
+    /* ---------------- 发帖（写） ----------------
+     * 网页版发 Today 的真实链路，从它的前端包里读出来的：
+     *   1) POST /upload-image   multipart，字段名 image，回 imageUrl
+     *   2) POST /today          JSON，见 publishToday 的字段
+     * 两个请求都带 X-Client-Platform: web，并需要登录令牌带写权限。
+     */
+
+    /** 单张图上传，返回服务端图片地址 */
+    suspend fun uploadImage(bytes: ByteArray, mime: String): String =
+        withContext(Dispatchers.IO) {
+            val t = token ?: throw ApiException("未登录")
+            val media = (mime.takeIf { it.startsWith("image/") } ?: "image/jpeg").toMediaType()
+            val body = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("image", "today-${System.currentTimeMillis()}.jpg", bytes.toRequestBody(media))
+                .build()
+            val req = Request.Builder()
+                .url(BASE + "/upload-image")
+                .header("Authorization", "Bearer $t")
+                .header("X-Client-Platform", "web")
+                .post(body)
+                .build()
+            http.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                val url = obj?.let {
+                    it["imageUrl"].str() ?: it["image_url"].str()
+                        ?: it["data"].obj()?.let { d -> d["imageUrl"].str() ?: d["url"].str() }
+                }
+                if (!resp.isSuccessful || url.isNullOrBlank() || obj?.get("success").bool() == false) {
+                    val msg = obj?.get("message").str()
+                    throw ApiException(msg ?: writeHint(resp.code))
+                }
+                url
+            }
+        }
+
+    /**
+     * 发一条 Today。caption 要带「今天，」前缀，网页版就是这么传的。
+     * 注意：登录令牌是 read 作用域，没有写权限时服务端会拒绝，调用方应回落到网页版。
+     */
+    suspend fun publishToday(
+        text: String,
+        imageUrls: List<String> = emptyList(),
+        visibilityDays: Int? = null,
+        allowOriginalSave: Boolean = false,
+        allowScreenshot: Boolean = true,
+        watermark: Boolean = false,
+        topic: String? = null,
+    ): TodayPost? {
+        val t = token ?: throw ApiException("未登录")
+        val body = buildJsonObject {
+            put("caption", "今天，" + text.trim())
+            put("images", kotlinx.serialization.json.buildJsonArray {
+                imageUrls.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+            })
+            put("permanent_public", visibilityDays == null)
+            if (visibilityDays != null) put("visibility_days", visibilityDays)
+            put("linked_gathering_id", kotlinx.serialization.json.JsonNull)
+            put("linked_user_ids", kotlinx.serialization.json.buildJsonArray { })
+            put(
+                "linked_topic_names",
+                kotlinx.serialization.json.buildJsonArray {
+                    topic?.takeIf { it.isNotBlank() }?.let { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                },
+            )
+            put("allow_original_image_save", allowOriginalSave)
+            put("allow_screenshot", allowScreenshot)
+            put("add_visible_watermark", watermark)
+        }.toString()
+        val req = Request.Builder()
+            .url(BASE + "/today")
+            .header("Authorization", "Bearer $t")
+            .header("X-Client-Platform", "web")
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return withContext(Dispatchers.IO) {
+            http.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                if (!resp.isSuccessful || obj?.get("success").bool() == false) {
+                    val msg = obj?.get("message").str()
+                    throw ApiException(msg ?: writeHint(resp.code))
+                }
+                val node = obj?.get("data").obj()?.get("today").obj()
+                    ?: obj?.get("today").obj()
+                    ?: obj
+                node?.let { Parser.post(it) }
+            }
+        }
+    }
+
+    private fun writeHint(code: Int): String = when (code) {
+        401 -> "登录已失效，重新登录一次"
+        403 -> "当前登录只有读权限，发帖请走网页版"
+        413 -> "图片太大，换一张小一点的原图"
+        429 -> "发得太快了，等一会儿再试"
+        else -> "服务返回 $code"
     }
 
     suspend fun ping(): Boolean = runCatching { get("/api/health") }.isSuccess
