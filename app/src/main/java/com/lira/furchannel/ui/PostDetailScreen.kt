@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material3.*
@@ -41,10 +42,19 @@ fun PostDetailScreen(
     onBack: () -> Unit,
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost, Rect?) -> Unit,
+    /** 只有自己的帖子才会拿到这个回调 */
+    onEdit: ((TodayPost) -> Unit)? = null,
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember(post.id) { mutableStateOf(post.images.isEmpty()) }
+    // 是不是自己的帖子：是才显示编辑入口（服务端另有次数限制）
+    var mine by remember(post.id) { mutableStateOf(false) }
+
+    LaunchedEffect(post.id) {
+        mine = runCatching { api.me() }.getOrNull()?.username
+            ?.let { it.isNotBlank() && it == post.user.username } ?: false
+    }
 
     LaunchedEffect(post.id) {
         runCatching { api.postDetail(post.id) }
@@ -72,6 +82,11 @@ fun PostDetailScreen(
                     }
                 },
                 actions = {
+                    if (mine && onEdit != null) {
+                        IconButton(onClick = { onEdit.invoke(live) }) {
+                            Icon(Icons.Filled.Edit, "编辑这条")
+                        }
+                    }
                     if (live.user.username.isNotBlank()) {
                         IconButton(onClick = { onOpenProfile(live.user) }) {
                             Icon(Icons.Filled.Language, "作者主页")

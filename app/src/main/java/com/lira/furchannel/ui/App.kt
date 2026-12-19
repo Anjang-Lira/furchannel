@@ -71,6 +71,8 @@ private sealed interface Overlay {
     data object Write : Overlay
     /** 扩展兜底：网页版发帖（令牌没有写权限时用） */
     data object WebPost : Overlay
+    /** 扩展：再编辑一条已经发出去的 Today */
+    data class Edit(val post: TodayPost) : Overlay
 }
 
 @Composable
@@ -266,6 +268,7 @@ fun AppRoot(
                         stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
                     },
                     onOpenPost = openPost,
+                    onEdit = { stack.add(Overlay.Edit(it)) },
                 )
 
                 is Overlay.User -> DetailScreen(
@@ -321,6 +324,18 @@ fun AppRoot(
                     onOpenWeb = { stack.add(Overlay.WebPost) },
                     onPosted = {
                         message = "已发布"
+                        feedVersion++
+                        popOverlay()
+                    },
+                )
+
+                is Overlay.Edit -> ComposerScreen(
+                    api = api,
+                    initial = shown.post,
+                    onBack = { popOverlay() },
+                    onOpenWeb = { stack.add(Overlay.WebPost) },
+                    onPosted = {
+                        message = "已保存修改"
                         feedVersion++
                         popOverlay()
                     },

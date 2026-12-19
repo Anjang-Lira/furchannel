@@ -52,11 +52,22 @@ fun ComposerScreen(
     onBack: () -> Unit,
     onOpenWeb: () -> Unit,
     onPosted: (TodayPost?) -> Unit,
+    /** 传入就是「再编辑」模式：预填正文与已有图片，保存走 PATCH /api/today/{id} */
+    initial: TodayPost? = null,
 ) {
+    val editing = initial != null
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var text by remember { mutableStateOf("") }
+    var text by remember {
+        mutableStateOf(
+            initial?.text?.removePrefix("今天，")?.removePrefix("今天,")?.trim().orEmpty(),
+        )
+    }
+    // 编辑模式：已有图片是远端地址，不重新上传，原样回传
+    val existing = remember {
+        mutableStateListOf<String>().apply { initial?.images?.let { addAll(it.take(MAX_IMAGES)) } }
+    }
     val picked = remember { mutableStateListOf<Picked>() }
     var visibility by remember { mutableIntStateOf(0) } // 0 = 永久，其余是天数
     var allowOriginal by remember { mutableStateOf(false) }
@@ -73,7 +84,7 @@ fun ComposerScreen(
     ) { uris ->
         if (uris.isNullOrEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
-            val room = MAX_IMAGES - picked.size
+            val room = MAX_IMAGES - existing.size - picked.size
             uris.take(room).forEach { u ->
                 val p = withContext(Dispatchers.IO) { readAndShrink(ctx, u) }
                 if (p != null) picked.add(p)
@@ -81,7 +92,7 @@ fun ComposerScreen(
         }
     }
 
-    val canPublish = !busy && (text.isNotBlank() || picked.isNotEmpty())
+    val canPublish = !busy && (text.isNotBlank() || picked.isNotEmpty() || existing.isNotEmpty())
 
     fun publish() {
         if (!canPublish) return
@@ -90,20 +101,32 @@ fun ComposerScreen(
         denied = false
         scope.launch {
             runCatching {
-                val urls = ArrayList<String>()
+                val urls = ArrayList<String>(existing)
                 picked.forEachIndexed { i, p ->
                     stage = "上传图片 ${i + 1}/${picked.size}"
                     urls.add(api.uploadImage(p.bytes, p.mime))
                 }
-                stage = "发布中"
-                api.publishToday(
-                    text = text,
-                    imageUrls = urls,
-                    visibilityDays = visibility.takeIf { it > 0 },
-                    allowOriginalSave = allowOriginal,
-                    allowScreenshot = allowShot,
-                    watermark = watermark,
-                )
+                stage = if (editing) "保存中" else "发布中"
+                if (editing) {
+                    api.editToday(
+                        id = initial.id,
+                        text = text,
+                        imageUrls = urls,
+                        keepVisibility = true,
+                        allowOriginalSave = allowOriginal,
+                        allowScreenshot = allowShot,
+                        watermark = watermark,
+                    )
+                } else {
+                    api.publishToday(
+                        text = text,
+                        imageUrls = urls,
+                        visibilityDays = visibility.takeIf { it > 0 },
+                        allowOriginalSave = allowOriginal,
+                        allowScreenshot = allowShot,
+                        watermark = watermark,
+                    )
+                }
             }.onSuccess { post ->
                 stage = ""
                 busy = false
@@ -130,7 +153,7 @@ fun ComposerScreen(
                 Icon(Icons.Filled.Close, "关闭")
             }
             Text(
-                "发 Today",
+                if (editing) "编辑 Today" else "发 Today",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -144,7 +167,7 @@ fun ComposerScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(stage.ifBlank { "发送中" })
                 } else {
-                    Text("发布")
+                    Text(if (editing) "保存" else "发布")
                 }
             }
         }
@@ -194,9 +217,43 @@ fun ComposerScreen(
 
             /* ---------- 图片 ---------- */
             item("images") {
-                SectionTitle("图片", "${picked.size}/$MAX_IMAGES")
+                SectionTitle("图片", "${existing.size + picked.size}/$MAX_IMAGES")
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    existing.forEachIndexed { index, url ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(112.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        ) {
+                            AsyncImage(
+                                model = url,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                            if (!busy) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
+                                        .clickable { existing.removeAt(index) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close, "移除",
+                                        Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.inverseOnSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     picked.forEachIndexed { index, p ->
                         Box(
                             Modifier
@@ -231,7 +288,7 @@ fun ComposerScreen(
                             }
                         }
                     }
-                    if (picked.size < MAX_IMAGES) {
+                    if (existing.size + picked.size < MAX_IMAGES) {
                         Box(
                             Modifier
                                 .weight(1f)
@@ -256,7 +313,7 @@ fun ComposerScreen(
                             }
                         }
                         // 空位补齐，保持 3 格等宽
-                        repeat(MAX_IMAGES - picked.size - 1) {
+                        repeat(MAX_IMAGES - existing.size - picked.size - 1) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
@@ -264,7 +321,14 @@ fun ComposerScreen(
             }
 
             /* ---------- 可见期 ---------- */
-            item("vis") {
+            if (editing) item("visEdit") {
+                Text(
+                    "可见期保持原样，编辑不会改动它",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!editing) item("vis") {
                 SectionTitle("可见期", if (visibility == 0) "永久" else "${visibility} 天")
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -332,7 +396,11 @@ fun ComposerScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "走网页版同一条接口（/upload-image → /today）。登录令牌只有读权限时会被服务端拒绝，那时只能改用网页版。",
+                        if (editing) {
+                            "走网页版同一个接口：PATCH /today/{id}。可见期不变，剩余可编辑次数由服务端判定。"
+                        } else {
+                            "走网页版同一条接口（/upload-image → /today）。登录令牌只有读权限时会被服务端拒绝，那时只能改用网页版。"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline,
                     )

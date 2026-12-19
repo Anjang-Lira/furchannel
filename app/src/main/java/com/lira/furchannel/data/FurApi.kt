@@ -328,6 +328,60 @@ class FurApi(private val ctx: Context) {
         }
     }
 
+    /**
+     * 再编辑一条 Today：`PATCH /api/today/{id}`（从网页版 chunk-4U_LdG1B.js 挖出来的同一接口）。
+     * 载荷与发布一致，但不传 permanent_public / visibility_days 时服务端保持原有可见期。
+     * 服务端会返回剩余编辑次数（remaining_edit_count），超了就报「Today 修改失败」。
+     */
+    suspend fun editToday(
+        id: String,
+        text: String,
+        imageUrls: List<String> = emptyList(),
+        keepVisibility: Boolean = true,
+        visibilityDays: Int? = null,
+        allowOriginalSave: Boolean = false,
+        allowScreenshot: Boolean = true,
+        watermark: Boolean = false,
+    ): TodayPost? {
+        val t = token ?: throw ApiException("未登录")
+        val body = buildJsonObject {
+            put("caption", "今天，" + text.trim())
+            put("images", kotlinx.serialization.json.buildJsonArray {
+                imageUrls.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+            })
+            if (!keepVisibility) {
+                put("permanent_public", visibilityDays == null)
+                if (visibilityDays != null) put("visibility_days", visibilityDays)
+            }
+            put("allow_original_image_save", allowOriginalSave)
+            put("allow_screenshot", allowScreenshot)
+            put("add_visible_watermark", watermark)
+        }.toString()
+        val req = Request.Builder()
+            .url(BASE + "/api/today/" + java.net.URLEncoder.encode(id, "UTF-8"))
+            .header("Authorization", "Bearer $t")
+            .header("X-Client-Platform", "web")
+            .patch(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return withContext(Dispatchers.IO) {
+            http.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                if (obj == null && raw.trimStart().startsWith("<")) {
+                    throw ApiException("被站点风控拦了，过一会儿再试")
+                }
+                if (!resp.isSuccessful || obj?.get("success").bool() == false) {
+                    val msg = obj?.get("message").str()
+                    throw ApiException(msg ?: writeHint(resp.code))
+                }
+                val node = obj?.get("data").obj()?.get("today").obj()
+                    ?: obj?.get("today").obj()
+                    ?: obj
+                node?.let { Parser.post(it) }
+            }
+        }
+    }
+
     private fun writeHint(code: Int): String = when (code) {
         401 -> "登录已失效，重新登录一次"
         403 -> "当前登录只有读权限，发帖请走网页版"

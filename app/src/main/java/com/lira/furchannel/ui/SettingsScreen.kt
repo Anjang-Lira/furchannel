@@ -177,12 +177,12 @@ private fun RootPage(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text("扩展") },
-                    supportingContent = { Text("可选开关的实验功能，正在搭架子") },
+                    supportingContent = { Text("可开关的 Beta 扩展，含 Today 编辑及发布") },
                     leadingContent = { Icon(Icons.Filled.Extension, null) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Badge(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
-                                Text("即将开放", modifier = Modifier.padding(horizontal = 6.dp))
+                                Text("Beta", modifier = Modifier.padding(horizontal = 6.dp))
                             }
                             Spacer(Modifier.width(8.dp))
                             Icon(Icons.Filled.ChevronRight, null)
@@ -366,15 +366,15 @@ private fun ExtrasPage(
     val groupColor = MaterialTheme.colorScheme.surfaceContainerLow
     LazyListScaffold {
         item {
-            SectionCard("已上线", groupColor) {
+            SectionCard("Beta 扩展", groupColor) {
                 ListItem(
-                    headlineContent = { Text("原生发帖") },
+                    headlineContent = { Text("Today 编辑及发布") },
                     supportingContent = {
                         Text(
                             if (webPostEnabled) {
-                                "今天页顶栏会出现发帖按钮：正文、图片、可见期全在原生界面里完成"
+                                "今天页顶栏可发帖；自己的帖子在详情页右上角可再编辑（PATCH 同一接口，可见期不变）"
                             } else {
-                                "按网页版规格做的原生发帖：20 字正文、最多 3 图、可见期与安全开关"
+                                "原生发帖 + 再编辑：20 字正文、最多 3 图、可见期与安全开关，全程不显示网页"
                             },
                         )
                     },
@@ -407,7 +407,7 @@ private fun ExtrasPage(
             )
         }
         item {
-            SectionCard("计划中的扩展", groupColor) {
+            SectionCard("Beta 排期中的扩展", groupColor) {
                 planned.forEachIndexed { i, (title, desc, icon) ->
                     if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     ListItem(
