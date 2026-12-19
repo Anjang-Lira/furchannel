@@ -402,6 +402,8 @@ private fun ExtrasPage(
     webPostEnabled: Boolean,
     pawEnabled: Boolean = true,
     onTogglePaw: (Boolean) -> Unit = {},
+    paletteEnabled: Boolean = false,
+    onTogglePalette: (Boolean) -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit,
     onOpenWebPost: () -> Unit,
 ) {
