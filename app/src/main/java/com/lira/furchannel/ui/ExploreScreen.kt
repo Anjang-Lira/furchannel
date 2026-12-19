@@ -19,6 +19,7 @@ import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.SpeciesStat
 import com.lira.furchannel.data.Vdp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -43,10 +44,32 @@ fun ExploreScreen(
     var loading by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
+    // 热门接口本身不带 avatar_url，只能按 username 回查用户资料补齐头像。
+    // 分批 + 间隔，避免触发服务端 IP 限流。
+    suspend fun backfillAvatars(list: List<Profile>) {
+        list.take(18).chunked(3).forEach { group ->
+            group.forEach { p ->
+                if (p.username.isBlank()) return@forEach
+                runCatching { api.user(p.username) }.getOrNull()?.let { u ->
+                    if (!u.avatar.isNullOrBlank()) {
+                        val fixed = u.avatar
+                        popular = popular.map {
+                            if (it.username == p.username) it.copy(avatar = fixed) else it
+                        }
+                    }
+                }
+            }
+            delay(200)
+        }
+    }
+
     LaunchedEffect(Unit) {
         loading = true
         if (vdp?.configured == true) {
-            runCatching { vdp.popularUsers(18) }.onSuccess { popular = it }
+            runCatching { vdp.popularUsers(18) }.onSuccess { list ->
+                popular = list
+                scope.launch { backfillAvatars(list) }
+            }
             runCatching { vdp.species() }.onSuccess { species = it }
             runCatching { vdp.popularCities() }.onSuccess { cities = it }
         }

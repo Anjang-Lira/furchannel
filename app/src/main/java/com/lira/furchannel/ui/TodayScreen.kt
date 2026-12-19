@@ -123,7 +123,7 @@ fun TodayScreen(
 
 /** 单条帖子卡片 */
 @Composable
-private fun PostCard(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit) {
+internal fun PostCard(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit) {
     val img = post.images.firstOrNull()
     Card(
         onClick = onClick,
@@ -158,15 +158,16 @@ private fun PostCard(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit)
 
             if (!img.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
-                Box {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(post.aspect.coerceIn(0.7f, 1.6f))
+                        .clip(MaterialTheme.shapes.large),
+                ) {
                     AsyncImage(
                         model = img,
                         contentDescription = null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 440.dp)
-                            .aspectRatio(post.aspect.coerceIn(0.8f, 1.6f))
-                            .clip(MaterialTheme.shapes.large),
+                        modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
                     if (post.images.size > 1) {
@@ -235,6 +236,19 @@ private fun PostCard(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit)
         }
     }
 }
+
+/** 号主的时间线条目转成首页同款的数据形态：时间线 = 号主发过的 Today 汇总 */
+internal fun TodayItem.asPost(owner: Profile): TodayPost = TodayPost(
+    id = id,
+    text = text,
+    images = images,
+    user = owner,
+    likes = likes,
+    comments = 0,
+    views = 0,
+    date = time,
+    aspect = 4f / 3f,
+)
 
 internal fun niceDate(s: String?): String? {
     if (s == null || s.length < 10) return s

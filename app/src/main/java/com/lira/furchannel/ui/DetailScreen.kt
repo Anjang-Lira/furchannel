@@ -1,15 +1,14 @@
 package com.lira.furchannel.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -192,7 +191,14 @@ fun DetailScreen(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("时间线", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text("时间线", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "号主发过的 Today 汇总",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (timeline.isNotEmpty()) {
                         Text(
                             "${timeline.size} 条",
@@ -227,7 +233,8 @@ fun DetailScreen(
                 }
                 else -> items(timeline, key = { it.id }) { item ->
                     Box(Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        TimelineCard(item)
+                        // 时间线就是这位号主发过的 Today 汇总，卡片与首页完全同一套
+                        PostCard(post = item.asPost(p), onClick = {}, onAuthor = {})
                     }
                 }
             }
@@ -247,71 +254,3 @@ private fun StatBlock(value: String, label: String) {
     }
 }
 
-/** 一条 Today：卡片式，图 4:3，文案与击爪在下 */
-@Composable
-private fun TimelineCard(item: TodayItem) {
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            val img = item.images.firstOrNull()
-            if (!img.isNullOrBlank()) {
-                Box {
-                    AsyncImage(
-                        model = img,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f),
-                        contentScale = ContentScale.Crop,
-                    )
-                    if (item.images.size > 1) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
-                            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-                        ) {
-                            Text(
-                                "${item.images.size} 张",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = androidx.compose.ui.graphics.Color.White,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            Column(Modifier.padding(14.dp)) {
-                if (item.text.isNotBlank()) {
-                    Text(
-                        item.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        niceDate(item.time) ?: "",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Icon(
-                        Icons.Filled.Pets,
-                        null,
-                        Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        "${item.likes}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
