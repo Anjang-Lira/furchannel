@@ -123,9 +123,9 @@ fun TodayScreen(
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(if (columns >= 3) 3 else 2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalItemSpacing = 3.dp,
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalItemSpacing = 10.dp,
                 ) {
                     items(posts, key = { it.id }) { post ->
                         FeedTile(
@@ -140,127 +140,90 @@ fun TodayScreen(
     }
 }
 
-/** 拼贴式卡片：图片按真实比例，文案压在底部渐变上；纯文字帖走实体卡片 */
+/**
+ * 卡片式信息流：每条动态是独立卡片（surfaceContainerLow + 大圆角 + 8dp 间距），
+ * 图片在上、作者与击爪在下 —— 不再把文字压在图片黑渐变上。
+ */
 @Composable
 private fun FeedTile(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit) {
     val img = post.images.firstOrNull()
-    if (!img.isNullOrBlank()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(onClick = onClick),
-        ) {
-            AsyncImage(
-                model = img,
-                contentDescription = null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(post.aspect),
-                contentScale = ContentScale.Crop,
-            )
-
-            // 多图角标
-            if (post.images.size > 1) {
-                Text(
-                    "×${post.images.size}",
-                    fontSize = 10.sp,
-                    color = Color.White,
+    Card(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        if (!img.isNullOrBlank()) {
+            Box {
+                AsyncImage(
+                    model = img,
+                    contentDescription = null,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                        .fillMaxWidth()
+                        .aspectRatio(post.aspect),
+                    contentScale = ContentScale.Crop,
                 )
-            }
-
-            Column(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
-                        )
-                    )
-                    .padding(start = 9.dp, end = 9.dp, top = 22.dp, bottom = 8.dp),
-            ) {
-                if (post.text.isNotBlank()) {
+                if (post.images.size > 1) {
                     Text(
-                        post.text,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
+                        "${post.images.size} 张",
+                        fontSize = 9.5.sp,
                         color = Color.White,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(7.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.44f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
                     )
-                    Spacer(Modifier.height(5.dp))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onAuthor)) {
-                        Avatar(post.user.avatar, 17.dp)
-                    }
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        post.user.displayName,
-                        fontSize = 10.5.sp,
-                        color = Color.White.copy(alpha = 0.9f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (post.views > 0) {
-                        Text(
-                            "${post.views}浏览",
-                            fontSize = 9.5.sp,
-                            color = Color.White.copy(alpha = 0.72f),
-                        )
-                    }
                 }
             }
         }
-    } else {
-        Card(
-            onClick = onClick,
-            shape = RoundedCornerShape(10.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-        ) {
-            Column(Modifier.padding(11.dp)) {
+
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+            if (post.text.isNotBlank()) {
                 Text(
                     post.text,
                     fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 8,
+                    lineHeight = 17.sp,
+                    maxLines = if (img.isNullOrBlank()) 8 else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onAuthor)) {
-                        Avatar(post.user.avatar, 17.dp)
-                    }
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        post.user.displayName,
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                Spacer(Modifier.height(7.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onAuthor)) {
+                    Avatar(post.user.avatar, 17.dp)
+                }
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    post.user.displayName,
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (post.likes > 0) {
                     Icon(
                         Icons.Filled.Pets,
                         contentDescription = "击爪",
-                        modifier = Modifier.size(11.dp),
+                        modifier = Modifier.size(10.dp),
                         tint = MaterialTheme.colorScheme.outline,
                     )
                     Spacer(Modifier.width(2.dp))
                     Text(
                         "${post.likes}",
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (post.views > 0) {
+                    Text(
+                        "${post.views}浏览",
+                        fontSize = 9.5.sp,
                         color = MaterialTheme.colorScheme.outline,
                     )
                 }

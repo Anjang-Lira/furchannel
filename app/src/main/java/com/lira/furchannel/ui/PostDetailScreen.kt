@@ -72,13 +72,17 @@ fun PostDetailScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+      Box(Modifier.fillMaxSize()) {
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 30.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalItemSpacing = 3.dp,
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 30.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalItemSpacing = 10.dp,
         ) {
             // 顶部大图
             item(span = StaggeredGridItemSpan.FullLine) {
@@ -274,6 +278,7 @@ fun PostDetailScreen(
             )
         }
     }
+    }
 
     fullImage?.let { url ->
         androidx.compose.ui.window.Dialog(
@@ -356,14 +361,14 @@ private fun ActionTile(
 @Composable
 private fun RecoTile(p: TodayPost, onClick: () -> Unit) {
     val img = p.images.firstOrNull()
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick),
+    Card(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         if (!img.isNullOrBlank()) {
+          Box {
             AsyncImage(
                 model = img,
                 contentDescription = null,
@@ -398,6 +403,7 @@ private fun RecoTile(p: TodayPost, onClick: () -> Unit) {
                     )
                 }
             }
+          }
         } else {
             Text(
                 p.text,

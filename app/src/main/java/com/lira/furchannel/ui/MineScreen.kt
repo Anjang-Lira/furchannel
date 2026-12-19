@@ -80,6 +80,8 @@ fun MineScreen(
     favCount: Int,
     dynamicColor: Boolean = true,
     onToggleDynamic: (Boolean) -> Unit = {},
+    restoreTabs: Boolean = true,
+    onToggleRestoreTabs: (Boolean) -> Unit = {},
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onOpen: (Profile) -> Unit,
@@ -136,6 +138,8 @@ fun MineScreen(
                     favCount = favCount,
                     dynamicColor = dynamicColor,
                     onToggleDynamic = onToggleDynamic,
+                    restoreTabs = restoreTabs,
+                    onToggleRestoreTabs = onToggleRestoreTabs,
                     onLogin = onLogin,
                     onLogout = onLogout,
                     onOpen = { onOpen(it) },
@@ -177,6 +181,8 @@ private fun FunctionTab(
     favCount: Int,
     dynamicColor: Boolean,
     onToggleDynamic: (Boolean) -> Unit,
+    restoreTabs: Boolean,
+    onToggleRestoreTabs: (Boolean) -> Unit,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onOpen: (Profile) -> Unit,
@@ -278,6 +284,26 @@ private fun FunctionTab(
                     )
                 }
                 Switch(checked = dynamicColor, onCheckedChange = onToggleDynamic)
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("启动时恢复标签页", fontSize = 13.5.sp)
+                    Text(
+                        "下次打开接着上次开着的页面，关掉就是一启动只有首页",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = restoreTabs, onCheckedChange = onToggleRestoreTabs)
             }
         }
 

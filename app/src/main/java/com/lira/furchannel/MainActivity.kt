@@ -9,12 +9,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Vdp
@@ -35,27 +39,43 @@ class MainActivity : ComponentActivity() {
             val ctx = LocalContext.current.applicationContext
             val prefs = remember { ctx.getSharedPreferences("furcard", MODE_PRIVATE) }
             var dynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", true)) }
+            var restoreTabs by remember { mutableStateOf(prefs.getBoolean("restore_tabs", true)) }
 
-            FurCardTheme(dynamic = dynamicColor) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    val api = remember { FurApi(ctx) }
-                    val favs = remember { FavoriteStore(ctx) }
-                    val vdp = remember { Vdp(ctx) }
-                    AppRoot(
-                        api = api,
-                        favs = favs,
-                        vdp = vdp,
-                        dynamicColor = dynamicColor,
-                        onToggleDynamic = { on ->
-                            dynamicColor = on
-                            prefs.edit().putBoolean("dynamic_color", on).apply()
-                        },
-                        deepLink = pendingLink,
-                        onDeepLinkHandled = { pendingLink = null },
-                    )
+            // 大 DPI 模式（Chrome 平板那套做法）：平板/桌面窗口把 dp 压到 0.82 倍，
+            // fontScale 反向补偿，结果是同屏塞下更多内容、字号不变。
+            val base = LocalDensity.current
+            val screenW = LocalConfiguration.current.screenWidthDp
+            val density = remember(base, screenW) {
+                if (screenW >= 840) Density(base.density * 0.82f, base.fontScale / 0.82f) else base
+            }
+
+            CompositionLocalProvider(LocalDensity provides density) {
+                FurCardTheme(dynamic = dynamicColor) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        val api = remember { FurApi(ctx) }
+                        val favs = remember { FavoriteStore(ctx) }
+                        val vdp = remember { Vdp(ctx) }
+                        AppRoot(
+                            api = api,
+                            favs = favs,
+                            vdp = vdp,
+                            dynamicColor = dynamicColor,
+                            onToggleDynamic = { on ->
+                                dynamicColor = on
+                                prefs.edit().putBoolean("dynamic_color", on).apply()
+                            },
+                            deepLink = pendingLink,
+                            onDeepLinkHandled = { pendingLink = null },
+                            restoreTabs = restoreTabs,
+                            onToggleRestoreTabs = { on ->
+                                restoreTabs = on
+                                prefs.edit().putBoolean("restore_tabs", on).apply()
+                            },
+                        )
+                    }
                 }
             }
         }
