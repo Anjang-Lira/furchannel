@@ -81,6 +81,8 @@ data class TodayPost(
     val comments: Int,
     val views: Int,
     val date: String?,
+    /** 首图宽高比，用于瀑布流排布；接口没给就退回 1:1 */
+    val aspect: Float = 1f,
 )
 
 object Parser {
@@ -199,6 +201,14 @@ object Parser {
             if (text.isBlank() && imgs.isEmpty()) return@lit null
             val u = o["user"].obj() ?: o["author"].obj()
             val metrics = o["metrics"].obj()
+            val firstImg = o["images"].arr().firstOrNull()?.obj()
+            val ratio = firstImg?.get("aspect_ratio").str()?.toFloatOrNull()
+                ?: run {
+                    val w = firstImg?.get("width").int() ?: 0
+                    val hh = firstImg?.get("height").int() ?: 0
+                    if (w > 0 && hh > 0) w.toFloat() / hh else null
+                }
+                ?: 1f
             TodayPost(
                 id = id,
                 text = text,
@@ -212,6 +222,7 @@ object Parser {
                 views = o["view_count"].int().takeIf { it > 0 }
                     ?: metrics?.get("view_count").int() ?: 0,
                 date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
+                aspect = ratio.coerceIn(0.55f, 1.8f),
             )
         }
     }

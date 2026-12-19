@@ -277,7 +277,7 @@ private fun FunctionTab(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("兽名片 v0.4.0 早期预览", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("兽名片 v0.5.0 早期预览", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "非官方第三方客户端，只读公开数据，用于个人浏览。\n" +

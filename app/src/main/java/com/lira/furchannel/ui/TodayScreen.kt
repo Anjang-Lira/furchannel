@@ -3,9 +3,9 @@ package com.lira.furchannel.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +28,10 @@ import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
 import kotlinx.coroutines.launch
 
+/**
+ * 首页信息流：双列瀑布，卡片按首图真实比例排布、间隙压到 3dp，
+ * 视觉上像拼贴一样连贯（对齐官方 App 首页形态）。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
@@ -34,7 +40,6 @@ fun TodayScreen(
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost) -> Unit,
 ) {
-
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
@@ -45,7 +50,7 @@ fun TodayScreen(
     suspend fun load(isRefresh: Boolean) {
         if (isRefresh) refreshing = true else loading = true
         error = null
-        runCatching { api.todayFeed(24) }
+        runCatching { api.todayFeed(30) }
             .onSuccess { posts = it; loadedOnce = true }
             .onFailure { error = it.message ?: "加载失败，检查网络" }
         loading = false
@@ -56,17 +61,17 @@ fun TodayScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("今天", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "兽兽们此刻的日常",
-                    fontSize = 12.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text("首页", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "今天",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
             IconButton(onClick = { if (!refreshing) scope.launch { load(true) } }) {
                 Icon(
                     Icons.Filled.Refresh,
@@ -97,155 +102,145 @@ fun TodayScreen(
                 onRefresh = { scope.launch { load(true) } },
                 modifier = Modifier.weight(1f),
             ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(if (columns >= 3) 3 else 2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalItemSpacing = 3.dp,
                 ) {
                     items(posts, key = { it.id }) { post ->
-                        PostCard(
+                        FeedTile(
                             post = post,
                             onClick = { onOpenPost(post) },
                             onAuthor = { onOpenProfile(post.user) },
                         )
                     }
-                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            "只显示最近一页动态 · 下拉刷新",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        )
-                    }
                 }
             }
         }
     }
 }
 
+/** 拼贴式卡片：图片按真实比例，文案压在底部渐变上；纯文字帖走实体卡片 */
 @Composable
-private fun PostCard(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+private fun FeedTile(post: TodayPost, onClick: () -> Unit, onAuthor: () -> Unit) {
+    val img = post.images.firstOrNull()
+    if (!img.isNullOrBlank()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(onClick = onClick),
+        ) {
+            AsyncImage(
+                model = img,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(post.aspect),
+                contentScale = ContentScale.Crop,
+            )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onAuthor)) {
-                    Avatar(post.user.avatar, 36.dp)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        post.user.displayName,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable(onClick = onAuthor),
-                    )
-                    Text(
-                        listOfNotNull(
-                            post.user.species?.takeIf { it.isNotBlank() },
-                            niceDate(post.date),
-                        ).joinToString(" · "),
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            if (post.text.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
+            // 多图角标
+            if (post.images.size > 1) {
                 Text(
-                    post.text,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    maxLines = 5,
-                    overflow = TextOverflow.Ellipsis,
+                    "×${post.images.size}",
+                    fontSize = 10.sp,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
                 )
             }
 
-            if (post.images.isNotEmpty()) {
-                Spacer(Modifier.height(9.dp))
-                if (post.images.size == 1) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(4f / 3f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        AsyncImage(
-                            model = post.images.first(),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
                         )
+                    )
+                    .padding(start = 9.dp, end = 9.dp, top = 22.dp, bottom = 8.dp),
+            ) {
+                if (post.text.isNotBlank()) {
+                    Text(
+                        post.text,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = Color.White,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(5.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onAuthor)) {
+                        Avatar(post.user.avatar, 17.dp)
                     }
-                } else {
-                    val shown = post.images.take(4)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        shown.chunked(2).forEach { rowItems ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                rowItems.forEach { url ->
-                                    Box(
-                                        Modifier
-                                            .weight(1f)
-                                            .aspectRatio(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    ) {
-                                        AsyncImage(
-                                            model = url,
-                                            contentDescription = null,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                        )
-                                    }
-                                }
-                                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        post.user.displayName,
+                        fontSize = 10.5.sp,
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (post.views > 0) {
+                        Text(
+                            "${post.views}浏览",
+                            fontSize = 9.5.sp,
+                            color = Color.White.copy(alpha = 0.72f),
+                        )
                     }
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Metric("爪", post.likes)
-                Spacer(Modifier.width(16.dp))
-                Metric("评", post.comments)
-                Spacer(Modifier.width(16.dp))
-                Metric("看", post.views)
-                Spacer(Modifier.weight(1f))
-                post.user.username.takeIf { it.isNotBlank() }?.let {
+        }
+    } else {
+        Card(
+            onClick = onClick,
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        ) {
+            Column(Modifier.padding(11.dp)) {
+                Text(
+                    post.text,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onAuthor)) {
+                        Avatar(post.user.avatar, 17.dp)
+                    }
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        "@$it",
+                        post.user.displayName,
                         fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "🐾 ${post.likes}",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.outline,
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Metric(label: String, value: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.outline)
-        Spacer(Modifier.width(3.dp))
-        Text(value.toString(), fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -12,8 +12,8 @@ android {
         applicationId = "com.lira.furchannel"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0-early"
+        versionCode = 5
+        versionName = "0.5.0-early"
     }
 
     buildTypes {

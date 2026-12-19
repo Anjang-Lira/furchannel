@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -197,9 +198,11 @@ fun AppRoot(
     post?.let { p ->
         BackHandler { post = null }
         PostDetailScreen(
+            api = api,
             post = p,
             onBack = { post = null },
             onOpenProfile = { u -> post = null; openProfile(u) },
+            onOpenPost = { np -> post = np },
         )
     }
 
@@ -315,7 +318,7 @@ internal fun Avatar(url: String?, size: androidx.compose.ui.unit.Dp) {
     Box(
         Modifier
             .size(size)
-            .clip(RoundedCornerShape(if (size > 40.dp) 22.dp else 10.dp))
+            .clip(if (size <= 30.dp) CircleShape else RoundedCornerShape(22.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
