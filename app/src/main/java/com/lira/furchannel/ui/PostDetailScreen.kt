@@ -85,7 +85,8 @@ fun PostDetailScreen(
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             // 单图才走两栏：多图左栏塞不下，老老实实一列往下排
-            val twoPane = maxWidth >= 880.dp && live.images.size <= 1
+            // 只有「恰好一张图」才值得做左图右信息；纯文字或零图走居中正文
+            val twoPane = maxWidth >= 880.dp && live.images.size == 1
             val heroHeight = (maxHeight * 0.68f).coerceIn(280.dp, 720.dp)
 
             LazyColumn(
@@ -123,19 +124,44 @@ fun PostDetailScreen(
                             }
                         }
                     }
-                } else {
-                    live.images.forEachIndexed { i, url ->
-                        item("img-$i") {
-                            FitImage(
-                                url = url,
-                                ratio = if (live.images.size == 1) {
-                                    live.aspect.coerceIn(0.6f, 1.8f)
-                                } else 1f,
-                                maxHeight = heroHeight,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
+                } else if (live.images.size > 1) {
+                    // 多图：铺成 2 列圆角瓦片，而不是把每张都拉成整列高度，
+                    // 既省纵向空间，圆角也看得出
+                    item("gallery") {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val tileH = ((maxWidth - 30.dp) / 2f) * 0.74f
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                live.images.chunked(2).forEach { row ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        row.forEach { url ->
+                                            Box(
+                                                Modifier
+                                                    .weight(1f)
+                                                    .height(tileH)
+                                                    .clip(MaterialTheme.shapes.medium)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                            ) {
+                                                AsyncImage(
+                                                    model = url,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentScale = ContentScale.Crop,
+                                                )
+                                            }
+                                        }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                                Text(
+                                    "共 ${live.images.size} 张 · 大图到网页版看",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
                         }
                     }
 
