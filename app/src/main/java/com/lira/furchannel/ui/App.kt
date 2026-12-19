@@ -272,7 +272,7 @@ fun AppRoot(
                             onOpenProfile = { u ->
                                 stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
                             },
-                            onOpenPost = { np, origin -> stack.add(Overlay.Post(np, origin)) },
+                            onOpenPost = openPost,
                         )
                     }
 
@@ -285,7 +285,7 @@ fun AppRoot(
                         onToggleFav = { p -> favs.toggle(p); favVersion++ },
                         onBack = { popOverlay() },
                         onLogin = { showLogin = true },
-                        onOpenPost = { np, origin -> stack.add(Overlay.Post(np, origin)) },
+                        onOpenPost = openPost,
                         onOpenWeb = openWeb,
                         onReadWeb = { url -> probe.read(url) },
                     )

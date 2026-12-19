@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,7 +35,7 @@ fun PostDetailScreen(
     post: TodayPost,
     onBack: () -> Unit,
     onOpenProfile: (Profile) -> Unit,
-    onOpenPost: (TodayPost) -> Unit,
+    onOpenPost: (TodayPost, Rect?) -> Unit,
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
@@ -196,7 +197,7 @@ fun PostDetailScreen(
                 }
                 items(more, key = { "m-" + it.id }) { p ->
                     Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        PostCard(post = p, onClick = { _ -> onOpenPost(p) }, onAuthor = {})
+                        PostCard(post = p, onClick = { origin -> onOpenPost(p, origin) }, onAuthor = {})
                     }
                 }
             }
