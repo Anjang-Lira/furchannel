@@ -610,7 +610,7 @@ private fun TimelineTab(
                             .padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(profile.avatar, 52)
+                        Avatar(profile.avatar, 52.dp)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -695,7 +695,7 @@ private fun TimelineCard(item: TodayItem) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        niceDate(item.time),
+                        niceDate(item.time) ?: "",
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

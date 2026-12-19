@@ -48,6 +48,15 @@ enum class PageKind(val label: String) {
     POST("今天详情"),
 }
 
+val PageKind.icon: ImageVector
+    get() = when (this) {
+        PageKind.HOME -> Icons.Filled.Tv
+        PageKind.GATHERING -> Icons.Filled.Groups
+        PageKind.EXPLORE -> Icons.Filled.Search
+        PageKind.MINE -> Icons.Filled.Person
+        PageKind.POST -> Icons.Filled.Image
+    }
+
 data class PageTab(
     val id: String,
     val kind: PageKind,
@@ -57,14 +66,7 @@ data class PageTab(
     /** 标签页组名；null 表示不在任何组 */
     val group: String? = null,
 ) {
-    val icon: ImageVector
-        get() = when (kind) {
-            PageKind.HOME -> Icons.Filled.Tv
-            PageKind.GATHERING -> Icons.Filled.Groups
-            PageKind.EXPLORE -> Icons.Filled.Search
-            PageKind.MINE -> Icons.Filled.Person
-            PageKind.POST -> Icons.Filled.Image
-        }
+    val icon: ImageVector get() = kind.icon
 }
 
 /** 组色：只用 M3 的色板角色，深浅色主题下都成立 */
