@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Pets
@@ -55,13 +56,20 @@ fun TodayScreen(
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var offline by remember { mutableStateOf(false) }
+    // 刷新失败要单独说：列表里有旧数据时，之前这个错误是彻底看不见的
+    var refreshError by remember { mutableStateOf<String?>(null) }
+    var refreshedAt by remember { mutableLongStateOf(0L) }
     var loadedOnce by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun load(isRefresh: Boolean) {
         if (isRefresh) refreshing = true else loading = true
         error = null
-        val publicFeed = runCatching { api.todayFeed(30) }
+        refreshError = null
+        // 刷新带时间戳，确保真的打到服务器而不是缓存
+        val publicFeed = runCatching {
+            api.todayFeed(30, bust = if (isRefresh) System.currentTimeMillis() else 0L)
+        }
         val proxyTopics = if (vdp?.configured == true) {
             runCatching { vdp.feed(null, 30).first }.getOrNull()
                 ?.associate { it.id to it.topics }
@@ -77,7 +85,11 @@ fun TodayScreen(
                 }
                 loadedOnce = true
             }
-            .onFailure { error = it.message ?: "加载失败，检查网络" }
+            .onFailure {
+                val msg = it.message ?: "加载失败，检查网络"
+                if (posts.isEmpty()) error = msg else refreshError = msg
+            }
+        if (publicFeed.isSuccess) refreshedAt = System.currentTimeMillis()
         loading = false
         refreshing = false
     }
@@ -90,7 +102,16 @@ fun TodayScreen(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("今天", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("今天", style = MaterialTheme.typography.headlineMedium)
+                if (refreshedAt > 0L && !refreshing) {
+                    Text(
+                        "更新于 " + android.text.format.DateFormat.format("HH:mm:ss", refreshedAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             if (onCompose != null) {
                 IconButton(onClick = onCompose) {
                     Icon(
@@ -103,7 +124,42 @@ fun TodayScreen(
                 Icon(Icons.Filled.Shuffle, "随机吸兽", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { if (!refreshing) scope.launch { load(true) } }) {
-                Icon(Icons.Filled.Refresh, "刷新", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (refreshing) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        Icons.Filled.Refresh, "刷新",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        refreshError?.let { msg ->
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "刷新失败：$msg",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { scope.launch { load(true) } }) { Text("重试") }
+                    IconButton(onClick = { refreshError = null }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Filled.Close, "关闭",
+                            Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
             }
         }
 

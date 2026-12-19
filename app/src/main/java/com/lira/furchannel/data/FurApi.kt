@@ -59,10 +59,16 @@ class FurApi(private val ctx: Context) {
         path: String,
         auth: Boolean = false,
         bearer: String? = null,
+        noCache: Boolean = false,
     ): JsonObject {
         val raw = try {
             withContext(Dispatchers.IO) {
                 val b = Request.Builder().url(BASE + path).get()
+                // 手动刷新时明确要求不走缓存：中间层/CDN 的缓存会让「刷新」看起来无效
+                if (noCache) {
+                    b.header("Cache-Control", "no-cache")
+                    b.header("Pragma", "no-cache")
+                }
                 val t = bearer ?: token
                 if (auth && !t.isNullOrBlank()) b.header("Authorization", "Bearer $t")
                 http.newCall(b.build()).execute().use { resp ->
@@ -158,9 +164,16 @@ class FurApi(private val ctx: Context) {
         return Parser.detail(get("/api/today/$k?platform=web", auth = true))
     }
 
-    /** 全局「今天」流，匿名可用。游标格式未公开，只取第一页。 */
-    suspend fun todayFeed(limit: Int = 12): List<TodayPost> =
-        Parser.feedPosts(get("/api/today/feed?platform=web&limit=$limit"))
+    /**
+     * 全局「今天」流，匿名可用。游标格式未公开，只取第一页。
+     * scope 显式写 timeline（网页版默认值），bust 用时间戳顶掉任何中间层缓存。
+     */
+    suspend fun todayFeed(limit: Int = 12, bust: Long = 0): List<TodayPost> {
+        val tail = if (bust > 0) "&_t=$bust" else ""
+        return Parser.feedPosts(
+            get("/api/today/feed?platform=web&scope=timeline&limit=$limit$tail", noCache = bust > 0),
+        )
+    }
 
     /** 探索页内容流（官方探索页底部的图墙），匿名可用 */
     suspend fun exploreFeed(limit: Int = 20): List<TodayPost> =
