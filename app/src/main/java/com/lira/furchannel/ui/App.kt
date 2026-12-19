@@ -67,6 +67,8 @@ private sealed interface Overlay {
     data object Random : Overlay
     data object Heat : Overlay
     data object Settings : Overlay
+    /** 扩展：网页版发帖（/today 页内的官方编辑器） */
+    data object WebPost : Overlay
 }
 
 @Composable
@@ -78,6 +80,8 @@ fun AppRoot(
     onToggleDynamic: (Boolean) -> Unit = {},
     themeMode: String = "system",
     onThemeMode: (String) -> Unit = {},
+    webPostEnabled: Boolean = false,
+    onToggleWebPost: (Boolean) -> Unit = {},
     deepLink: Uri? = null,
     onDeepLinkHandled: () -> Unit = {},
 ) {
@@ -183,6 +187,13 @@ fun AppRoot(
         val wide = croppedWide
         val top = stack.lastOrNull()
 
+        // 扩展关闭时连入口都不注册：按钮不存在，就没有误触
+        val openCompose: (() -> Unit)? = if (webPostEnabled) {
+            ({ stack.add(Overlay.WebPost) })
+        } else {
+            null
+        }
+
         /* ---------- 四页内容 ---------- */
         val tabs: @Composable () -> Unit = {
             when (Dest.valueOf(dest)) {
@@ -192,6 +203,7 @@ fun AppRoot(
                     onOpenProfile = openProfile,
                     onOpenPost = openPost,
                     onRandom = { stack.add(Overlay.Random) },
+                    onCompose = openCompose,
                 )
 
                 Dest.GATHER -> GatheringScreen(
@@ -285,6 +297,14 @@ fun AppRoot(
                     onOpenHeat = { stack.add(Overlay.Heat) },
                     onOpenWeb = openWeb,
                     onMessage = { message = it },
+                    webPostEnabled = webPostEnabled,
+                    onToggleWebPost = onToggleWebPost,
+                    onOpenWebPost = { stack.add(Overlay.WebPost) },
+                )
+
+                Overlay.WebPost -> WebPostScreen(
+                    onBack = { popOverlay() },
+                    onOpenWeb = openWeb,
                 )
 
                 Overlay.Favs -> FavoritesScreen(

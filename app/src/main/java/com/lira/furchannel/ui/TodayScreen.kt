@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
@@ -44,6 +45,8 @@ fun TodayScreen(
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost, Rect?) -> Unit,
     onRandom: () -> Unit = {},
+    /** 扩展「网页版发帖」打开时才给：null 表示不显示入口 */
+    onCompose: (() -> Unit)? = null,
 ) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -85,6 +88,14 @@ fun TodayScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("今天", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            if (onCompose != null) {
+                IconButton(onClick = onCompose) {
+                    Icon(
+                        Icons.Filled.Edit, "发 Today",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             IconButton(onClick = onRandom) {
                 Icon(Icons.Filled.Shuffle, "随机吸兽", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

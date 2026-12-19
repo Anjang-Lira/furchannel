@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
             var themeMode by remember {
                 mutableStateOf(prefs.getString("theme_mode", "system") ?: "system")
             }
+            // 扩展开关：默认关闭，只在你打开后才注册入口
+            var webPost by remember { mutableStateOf(prefs.getBoolean("ext_web_post", false)) }
             val dark = when (themeMode) {
                 "light" -> false
                 "dark" -> true
@@ -65,6 +67,11 @@ class MainActivity : ComponentActivity() {
                         onThemeMode = { mode ->
                             themeMode = mode
                             prefs.edit().putString("theme_mode", mode).apply()
+                        },
+                        webPostEnabled = webPost,
+                        onToggleWebPost = { on ->
+                            webPost = on
+                            prefs.edit().putBoolean("ext_web_post", on).apply()
                         },
                         deepLink = pendingLink,
                         onDeepLinkHandled = { pendingLink = null },

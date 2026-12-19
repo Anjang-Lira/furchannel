@@ -59,6 +59,9 @@ fun SettingsScreen(
     onOpenHeat: () -> Unit,
     onOpenWeb: (String) -> Unit,
     onMessage: (String) -> Unit,
+    webPostEnabled: Boolean = false,
+    onToggleWebPost: (Boolean) -> Unit = {},
+    onOpenWebPost: () -> Unit = {},
 ) {
     var page by remember { mutableStateOf(SettingPage.ROOT) }
     val ctx = LocalContext.current
@@ -115,7 +118,11 @@ fun SettingsScreen(
                 },
             )
 
-            SettingPage.EXTRAS -> ExtrasPage()
+            SettingPage.EXTRAS -> ExtrasPage(
+                webPostEnabled = webPostEnabled,
+                onToggleWebPost = onToggleWebPost,
+                onOpenWebPost = onOpenWebPost,
+            )
 
             SettingPage.ABOUT -> AboutPage(
                 vdp = vdp,
@@ -340,9 +347,16 @@ private fun CachePage(
     }
 }
 
-/** 扩展：先把架子立起来，开关全部禁用，等真功能进来再逐个点亮 */
+/**
+ * 扩展：模块 + 开关。关掉的模块不注册界面、不发请求。
+ * 目前上线一个：网页版发帖（走官方 /today 页面，不是原生编辑器）。
+ */
 @Composable
-private fun ExtrasPage() {
+private fun ExtrasPage(
+    webPostEnabled: Boolean,
+    onToggleWebPost: (Boolean) -> Unit,
+    onOpenWebPost: () -> Unit,
+) {
     val planned = listOf(
         Triple("离线全量包裹", "把收藏、时间线与原图打包成可导出的 zip", Icons.Filled.Cached),
         Triple("数据看板", "聚会场次、物种分布、热门城市与活跃作者", Icons.Filled.Timeline),
@@ -352,27 +366,45 @@ private fun ExtrasPage() {
     val groupColor = MaterialTheme.colorScheme.surfaceContainerLow
     LazyListScaffold {
         item {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "扩展还没上线",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "这一页是空架子：以后每个扩展都能单独开或关，只在你打开时才拉数据、才占空间。现在先让你看看它会长什么样。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+            SectionCard("已上线", groupColor) {
+                ListItem(
+                    headlineContent = { Text("网页版发帖") },
+                    supportingContent = {
+                        Text(
+                            if (webPostEnabled) {
+                                "今天页顶栏会出现发帖按钮，打开官方 /today 页撰写与提交"
+                            } else {
+                                "在官方网页里写 Today，原生只做外壳与登录记忆"
+                            },
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.Brush, null) },
+                    trailingContent = {
+                        Switch(checked = webPostEnabled, onCheckedChange = onToggleWebPost)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                if (webPostEnabled) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ListItem(
+                        headlineContent = { Text("先试一次网页登录") },
+                        supportingContent = {
+                            Text("登录状态保存在本机，和 App 的令牌互不影响")
+                        },
+                        leadingContent = { Icon(Icons.Filled.OpenInNew, null) },
+                        modifier = Modifier.clickable(onClick = onOpenWebPost),
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }
             }
+        }
+        item {
+            Text(
+                "开放平台只提供读接口，网页发帖是在官方页面上完成的，本 App 不代提交、不保存你的密码。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
         item {
             SectionCard("计划中的扩展", groupColor) {
@@ -392,7 +424,7 @@ private fun ExtrasPage() {
         }
         item {
             Text(
-                "扩展框架会做成「模块 + 开关」：关掉的模块不注册界面、不发请求。",
+                "扩展框架是「模块 + 开关」：关掉的模块不注册界面、不发请求。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp),
