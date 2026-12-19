@@ -12,8 +12,8 @@ android {
         applicationId = "com.lira.furchannel"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.6.1-early"
+        versionCode = 8
+        versionName = "0.7.0-early"
 
         // 开放平台凭据：CI 用 Repository secret 注入，绝不写进仓库
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
@@ -80,4 +80,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    // 原生地图（不需要任何 API Key），用于聚会点位
+    implementation("org.osmdroid:osmdroid-android:6.1.18")
 }

@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,7 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,13 +118,35 @@ fun AppRoot(
         profile = it
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (e.key != Key.Escape && e.key != Key.Back) return@onPreviewKeyEvent false
+                when {
+                    post != null -> { post = null; true }
+                    profile != null -> { profile = null; true }
+                    showFavs -> { showFavs = false; true }
+                    showLogin -> { showLogin = false; true }
+                    else -> false
+                }
+            },
+    ) {
         val compact = maxWidth < 600.dp
+        // 大屏不再只是「两列变三列」：窗口越宽给越多列，避免卡片被拉成一条
         val columns = when {
-            maxWidth < 600.dp -> 1
-            maxWidth < 900.dp -> 2
-            else -> 3
+            maxWidth < 700.dp -> 2
+            maxWidth < 1000.dp -> 3
+            maxWidth < 1400.dp -> 4
+            else -> 5
         }
+        val contentMax = 1180.dp
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -150,7 +182,13 @@ fun AppRoot(
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                  Box(
+                      Modifier
+                          .widthIn(max = contentMax)
+                          .fillMaxWidth()
+                          .fillMaxHeight(),
+                  ) {
                     when (tab) {
                         0 -> TodayScreen(
                             api = api,
@@ -168,9 +206,10 @@ fun AppRoot(
                         )
 
                         2 -> MapScreen(
-                            api = api,
+                            vdp = vdp,
                             loggedIn = loggedIn,
                             onLogin = { showLogin = true },
+                            onOpenWeb = openWeb,
                         )
 
                         3 -> ExploreScreen(
@@ -194,6 +233,7 @@ fun AppRoot(
                             onOpenFavs = { showFavs = true },
                         )
                     }
+                  }
                 }
             }
         }
@@ -267,13 +307,17 @@ internal fun CenterBox(content: @Composable () -> Unit) {
 
 @Composable
 internal fun UserCard(p: Profile, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (hovered) MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.surfaceContainerLow,
         ),
         shape = MaterialTheme.shapes.large,
+        interactionSource = interaction,
     ) {
         Row(
             Modifier.fillMaxWidth().padding(12.dp),

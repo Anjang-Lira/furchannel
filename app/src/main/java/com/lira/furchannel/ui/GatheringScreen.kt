@@ -2,6 +2,8 @@ package com.lira.furchannel.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -216,6 +218,8 @@ private fun GroupTitle(text: String) {
 
 @Composable
 private fun GatheringCard(g: Gathering, ym: YearMonth, dimmed: Boolean = false, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -223,8 +227,10 @@ private fun GatheringCard(g: Gathering, ym: YearMonth, dimmed: Boolean = false, 
             .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (hovered) MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.surfaceContainerLow,
         ),
+        interactionSource = interaction,
     ) {
         Row(Modifier.padding(14.dp)) {
             Column(

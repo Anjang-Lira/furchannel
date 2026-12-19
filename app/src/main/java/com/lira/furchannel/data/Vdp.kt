@@ -38,6 +38,18 @@ data class Gathering(
     val monthDay: String get() = eventDate?.let { it.substring(5) } ?: ""
 }
 
+/** 地图上的一个聚会点位（带坐标） */
+data class GatheringPoint(
+    val id: String,
+    val title: String,
+    val address: String,
+    val city: String,
+    val lat: Double,
+    val lng: Double,
+    val eventDate: String?,
+    val endDate: String?,
+)
+
 data class SpeciesStat(val species: String, val count: Int)
 
 data class CityStat(val city: String, val province: String, val count: Int)
@@ -247,6 +259,25 @@ class Vdp(private val ctx: Context) {
                 },
             )
         }
+    }
+
+    /** 地图点位：带经纬度的场次 */
+    suspend fun nearby(): List<GatheringPoint> = withContext(Dispatchers.IO) {
+        getSafe("/api/proxy/furtv/gatherings/nearby")["data"].arr()
+            .mapNotNull { it.obj() }.mapNotNull { o ->
+                val lat = o["lat"].str()?.toDoubleOrNull() ?: return@mapNotNull null
+                val lng = o["lng"].str()?.toDoubleOrNull() ?: return@mapNotNull null
+                GatheringPoint(
+                    id = o["id"].str() ?: "",
+                    title = o["title"].str() ?: "未命名聚会",
+                    address = o["address"].str() ?: "",
+                    city = o["city"].str() ?: "",
+                    lat = lat,
+                    lng = lng,
+                    eventDate = o["event_date"].str(),
+                    endDate = o["end_date"].str(),
+                )
+            }
     }
 
     /** 本年聚会总场次 */

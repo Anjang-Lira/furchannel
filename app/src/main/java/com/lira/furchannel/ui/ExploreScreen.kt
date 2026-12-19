@@ -2,6 +2,8 @@ package com.lira.furchannel.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -59,6 +61,19 @@ fun ExploreScreen(
     val scope = rememberCoroutineScope()
 
     val vdpReady = vdp?.configured == true
+    // 窗口越宽给越多列，别让三块方块被拉成一条
+    val cityCols = when {
+        columns >= 5 -> 6
+        columns >= 4 -> 4
+        columns >= 3 -> 3
+        else -> 2
+    }
+    val chipCols = if (columns >= 4) 6 else 4
+    val feedCols = when {
+        columns >= 5 -> 3
+        columns >= 3 -> 3
+        else -> 2
+    }
 
     // 官方图墙：匿名可读（带图片地址）
     LaunchedEffect(Unit) {
@@ -197,7 +212,7 @@ fun ExploreScreen(
                 item { SectionTitle("按地区探索") }
                 item {
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        cities.chunked(3).forEach { row ->
+                        cities.chunked(cityCols).forEach { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -205,7 +220,7 @@ fun ExploreScreen(
                                 row.forEach { c ->
                                     CityTile(c, Modifier.weight(1f))
                                 }
-                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                repeat(cityCols - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                         Text(
@@ -223,7 +238,7 @@ fun ExploreScreen(
                 item { SectionTitle("按物种逛逛") }
                 item {
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        species.chunked(4).forEach { row ->
+                        species.chunked(chipCols).forEach { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -297,9 +312,15 @@ fun ExploreScreen(
                     )
                 }
 
-                else -> items(feed, key = { it.id }) { p ->
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        ExploreCard(p) { onOpenPost(p) }
+                else -> items(feed.chunked(feedCols), key = { it.first().id }) { row ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        row.forEach { p ->
+                            Box(Modifier.weight(1f)) { ExploreCard(p) { onOpenPost(p) } }
+                        }
+                        repeat(feedCols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -443,10 +464,16 @@ private fun CityTile(c: CityStat, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ExploreCard(p: TodayPost, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(
+            containerColor = if (hovered) MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        interactionSource = interaction,
     ) {
         Column {
             val img = p.images.firstOrNull()

@@ -1,189 +1,263 @@
 package com.lira.furchannel.ui
 
-import android.content.Intent
-import android.net.Uri
-import android.view.ViewGroup
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.lira.furchannel.data.FurApi
+import com.lira.furchannel.data.GatheringPoint
+import com.lira.furchannel.data.Vdp
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import java.io.File
 
+private const val DEFAULT_LAT = 22.8170
+private const val DEFAULT_LNG = 108.3665
+
+/**
+ * 地图页：原生 osmdroid 渲染，点位来自开放平台 gatherings/nearby。
+ * 不再嵌官方 WebView —— 网页端 /live-map 是 SPA 的 404 兜底页，嵌进去只会得到「哎呀，你迷路了」。
+ */
 @Composable
 fun MapScreen(
-    api: FurApi,
+    vdp: Vdp?,
     loggedIn: Boolean,
     onLogin: () -> Unit,
+    onOpenWeb: (String) -> Unit = {},
 ) {
-    val ctx = LocalContext.current
-    var expanded by remember { mutableStateOf(false) }
-    var injected by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
-    Box(Modifier.fillMaxSize()) {
-        if (!loggedIn) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Card(
-                    modifier = Modifier.padding(24.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                ) {
-                    Column(
-                        Modifier.padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            Modifier.size(56.dp).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Filled.Map,
-                                null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Text("聚会地图需要登录", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "官方地图点位接口 /api/live-map 实测返回 401「未提供认证令牌」，\n" +
-                                "所以未登录时这里没有可画的数据，不做假点。",
-                            fontSize = 12.5.sp,
-                            lineHeight = 19.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        FilledTonalButton(onClick = onLogin) { Text("登录兽频道") }
-                        Spacer(Modifier.height(6.dp))
-                        TextButton(onClick = {
-                            ctx.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("${FurApi.SITE}/live-map"))
-                            )
-                        }) {
-                            Icon(Icons.Filled.OpenInNew, null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("在浏览器打开官方地图", fontSize = 12.5.sp)
-                        }
-                    }
+    var points by remember { mutableStateOf<List<GatheringPoint>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf<GatheringPoint?>(null) }
+    var mapReady by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+
+    val mapView = remember {
+        Configuration.getInstance().apply {
+            userAgentValue = ctx.packageName
+            val base = File(ctx.cacheDir, "osmdroid")
+            osmdroidBasePath = base
+            osmdroidTileCache = File(base, "tiles")
+            load(ctx, ctx.getSharedPreferences("osmdroid", android.content.Context.MODE_PRIVATE))
+        }
+        MapView(ctx).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            setBuiltInZoomControls(false)
+            controller.setZoom(10.5)
+            controller.setCenter(GeoPoint(DEFAULT_LAT, DEFAULT_LNG))
+        }
+    }
+
+    suspend fun reload() {
+        if (vdp == null || !vdp.configured) return
+        loading = true
+        error = null
+        runCatching { vdp.nearby() }
+            .onSuccess { points = it }
+            .onFailure { error = it.message ?: "点位加载失败" }
+        loading = false
+    }
+
+    LaunchedEffect(vdp?.configured, retry) { reload() }
+
+    // 点位变化后重绘标记
+    LaunchedEffect(points, mapReady) {
+        if (!mapReady) return@LaunchedEffect
+        mapView.overlays.clear()
+        points.forEach { p ->
+            val m = Marker(mapView).apply {
+                position = GeoPoint(p.lat, p.lng)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                title = p.title
+                snippet = p.address
+                setOnMarkerClickListener { _, _ ->
+                    selected = p
+                    true
                 }
             }
-        } else {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { c ->
-                    WebView(c).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.loadsImagesAutomatically = true
-                        settings.userAgentString = FurApi.UA
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView, url: String) {
-                                // 复用 App 里已有的 Bearer，让官方网页地图直接带上登录态
-                                val t = api.token
-                                if (!injected && !t.isNullOrBlank()) {
-                                    injected = true
-                                    view.evaluateJavascript(
-                                        "localStorage.setItem('fursuit_token', \"$t\");",
-                                        null,
-                                    )
-                                    view.postDelayed({ view.reload() }, 500)
-                                }
-                            }
-                        }
-                        loadUrl("${FurApi.SITE}/live-map")
-                    }
-                },
+            mapView.overlays.add(m)
+        }
+        mapView.invalidate()
+        if (points.isNotEmpty()) {
+            val box = org.osmdroid.util.BoundingBox(
+                points.maxOf { it.lat }, points.maxOf { it.lng },
+                points.minOf { it.lat }, points.minOf { it.lng },
             )
+            runCatching { mapView.zoomToBoundingBox(box, false, 90) }
+        }
+    }
+
+    DisposableEffect(mapView) {
+        onDispose { runCatching { mapView.onDetach() } }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = {
+                mapView.apply { mapReady = true }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // 右上角：回到默认视野
+        SmallFloatingActionButton(
+            onClick = {
+                mapView.controller.animateTo(GeoPoint(DEFAULT_LAT, DEFAULT_LNG))
+                mapView.controller.setZoom(10.5)
+                selected = null
+            },
+            modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Icon(Icons.Filled.MyLocation, "回到当前位置附近", modifier = Modifier.size(18.dp))
         }
 
-        // 底部「正在定位」卡片：官方形态，可上滑展开（此处点击展开说明）
-        Surface(
-            modifier = Modifier
+        // 底部信息卡
+        Column(
+            Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 90.dp)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
-            shadowElevation = 2.dp,
+                .fillMaxWidth()
+                .padding(12.dp),
         ) {
-            Column(
-                Modifier
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(34.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.LocationOn,
-                            null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (loggedIn) "正在读取聚会点位" else "正在定位",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            "点位数据来自官方 live-map",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                        null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            when {
+                selected != null -> PointCard(
+                    p = selected!!,
+                    onClose = { selected = null },
+                    onOpenWeb = onOpenWeb,
+                )
+
+                vdp == null || !vdp.configured -> HintCard(
+                    title = "地图只显示底图",
+                    body = "聚会点位来自 VDS 开放平台。在「我的 → 开放平台」填入 App ID 与 App Secret 后，这里会标出全国的场次。",
+                    action = "去登录",
+                    onAction = onLogin,
+                )
+
+                loading -> HintCard(
+                    title = "正在读取聚会点位…",
+                    body = "数据来自开放平台 gatherings/nearby",
+                    action = null,
+                    onAction = {},
+                )
+
+                error != null -> HintCard(
+                    title = "点位加载失败",
+                    body = error!!,
+                    action = "重试",
+                    onAction = { retry++ },
+                )
+
+                points.isEmpty() -> HintCard(
+                    title = "暂时没有带坐标的场次",
+                    body = "官方只给已登记场次打点，空是正常的，不是地图挂了。",
+                    action = null,
+                    onAction = {},
+                )
+
+                else -> HintCard(
+                    title = "共 ${points.size} 个聚会点位",
+                    body = "点地图上的标记看场次；双击或滚轮缩放。",
+                    action = "打开聚会日历",
+                    onAction = { onOpenWeb("https://fursuit.tv/gathering") },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PointCard(p: GatheringPoint, onClose: () -> Unit, onOpenWeb: (String) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.LocationOn,
+                    null,
+                    Modifier.size(17.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    p.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(onClick = onClose, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Filled.Close, "关闭", Modifier.size(16.dp))
                 }
-                AnimatedVisibility(visible = expanded) {
-                    Column {
-                        Spacer(Modifier.height(10.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "地图底图与点位由 fursuit.tv 网页版渲染（官方用的是 Petal Maps 商业瓦片，第三方无法直接复用）。" +
-                                "这里内嵌官方页面并注入你已有的登录令牌，所以看到的距离和场次与官方 App 一致。",
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                buildString {
+                    p.eventDate?.let { append(it) }
+                    if (p.endDate != null && p.endDate != p.eventDate) append(" – ${p.endDate}")
+                    if (p.address.isNotBlank()) append("\n${p.address}")
+                },
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = { onOpenWeb("https://fursuit.tv/gathering") },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Filled.OpenInNew, null, Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("官方日历", fontSize = 12.sp)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HintCard(title: String, body: String, action: String?, onAction: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(5.dp))
+            Text(
+                body,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (action != null) {
+                Spacer(Modifier.height(10.dp))
+                TextButton(onClick = onAction) { Text(action, fontSize = 12.5.sp) }
             }
         }
     }
