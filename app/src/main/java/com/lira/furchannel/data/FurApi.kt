@@ -35,36 +35,62 @@ class FurApi(private val ctx: Context) {
             .build()
     }
 
+    private val cache = ResponseCache(ctx)
+
+    /** 最近一次数据是不是从离线缓存里读出来的 */
+    @Volatile
+    var servedFromCache: Boolean = false
+        private set
+
+    fun clearCache() = cache.clear()
+
     var token: String?
         get() = prefs.getString("token", null)
         set(v) = prefs.edit().putString("token", v).apply()
 
     val loggedIn: Boolean get() = !token.isNullOrBlank()
 
+    private fun parseObject(raw: String): JsonObject =
+        runCatching { Json.parseToJsonElement(raw).jsonObject }
+            .getOrElse { throw ApiException("返回内容无法解析") }
+
     private suspend fun get(
         path: String,
         auth: Boolean = false,
         bearer: String? = null,
-    ): JsonObject =
-        withContext(Dispatchers.IO) {
-            val b = Request.Builder().url(BASE + path).get()
-            val t = bearer ?: token
-            if (auth && !t.isNullOrBlank()) b.header("Authorization", "Bearer $t")
-            http.newCall(b.build()).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    val hint = when (resp.code) {
-                        401 -> "未登录或登录已失效"
-                        404 -> "内容不存在"
-                        429 -> "请求太频繁，稍后再试"
-                        else -> "服务返回 ${resp.code}"
+    ): JsonObject {
+        val raw = try {
+            withContext(Dispatchers.IO) {
+                val b = Request.Builder().url(BASE + path).get()
+                val t = bearer ?: token
+                if (auth && !t.isNullOrBlank()) b.header("Authorization", "Bearer $t")
+                http.newCall(b.build()).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        val hint = when (resp.code) {
+                            401 -> "未登录或登录已失效"
+                            404 -> "内容不存在"
+                            429 -> "请求太频繁，稍后再试"
+                            else -> "服务返回 ${resp.code}"
+                        }
+                        throw ApiException(hint)
                     }
-                    throw ApiException(hint)
+                    body
                 }
-                runCatching { Json.parseToJsonElement(body).jsonObject }
-                    .getOrElse { throw ApiException("返回内容无法解析") }
             }
+        } catch (e: java.io.IOException) {
+            // 断网 / 超时：退回离线缓存，界面标注「离线缓存」
+            val cached = cache.get(path)
+            if (cached != null) {
+                servedFromCache = true
+                return parseObject(cached)
+            }
+            throw ApiException("网络不可用，且没有离线缓存")
         }
+        cache.put(path, raw)
+        servedFromCache = false
+        return parseObject(raw)
+    }
 
     private suspend fun post(path: String, body: String): JsonObject =
         withContext(Dispatchers.IO) {

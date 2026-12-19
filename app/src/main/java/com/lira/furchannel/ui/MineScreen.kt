@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
@@ -223,6 +224,20 @@ fun MineScreen(
                         leadingContent = { Icon(Icons.Filled.Bookmark, null) },
                         trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
                         modifier = Modifier.clickable(onClick = onOpenFavs),
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
+
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+
+                    // 离线缓存
+                    ListItem(
+                        headlineContent = { Text("清除离线缓存") },
+                        supportingContent = { Text("断网时用来显示上次的今天流") },
+                        leadingContent = { Icon(Icons.Filled.DeleteOutline, null) },
+                        modifier = Modifier.clickable {
+                            api.clearCache()
+                            onMessage("离线缓存已清除")
+                        },
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     )
 

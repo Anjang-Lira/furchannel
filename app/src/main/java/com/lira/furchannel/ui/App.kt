@@ -6,6 +6,8 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -217,6 +219,7 @@ fun AppRoot(
                     api = api,
                     vdp = vdp,
                     post = shown.post,
+                    maxImageHeight = if (wide) 520.dp else 420.dp,
                     onBack = { popOverlay() },
                     onOpenProfile = { u ->
                         stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
@@ -267,13 +270,26 @@ fun AppRoot(
             },
         ) { padding ->
             if (wide) {
+                // 列表列宽：无详情时铺到 720dp 居中浏览；详情打开后收窄到侧栏宽度，
+                // 收窄是动画的，所以能看到列表被"推开"而不是瞬间跳变。
+                val listWidth by animateDpAsState(
+                    targetValue = if (top == null) {
+                        (maxWidth - 88.dp).coerceIn(0.dp, 760.dp)
+                    } else {
+                        (maxWidth * 0.38f).coerceIn(360.dp, 560.dp)
+                    },
+                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    label = "listWidth",
+                )
+
                 Row(Modifier.fillMaxSize().padding(padding)) {
                     NavigationRail(
+                        modifier = Modifier.fillMaxHeight().padding(vertical = 4.dp),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         header = {
                             Box(
                                 Modifier
-                                    .padding(top = 12.dp, bottom = 6.dp)
+                                    .padding(top = 10.dp, bottom = 4.dp)
                                     .size(40.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary),
@@ -287,7 +303,7 @@ fun AppRoot(
                             }
                         },
                     ) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         Dest.entries.forEach { d ->
                             NavigationRailItem(
                                 selected = dest == d.name,
@@ -300,30 +316,35 @@ fun AppRoot(
 
                     VerticalDivider()
 
+                    // 列表列
                     Box(
                         Modifier
-                            .weight(if (top == null) 1f else 0.85f)
+                            .width(listWidth)
                             .fillMaxHeight(),
                         contentAlignment = Alignment.TopCenter,
                     ) {
-                        // 列表列自己再限一层宽度，宽屏上不会把一行拉成一条横线
-                        Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) { tabs() }
+                        Box(Modifier.fillMaxSize()) { tabs() }
                     }
 
                     if (top != null) {
                         VerticalDivider()
-                        Surface(
-                            modifier = Modifier.weight(1.15f).fillMaxHeight(),
-                            color = MaterialTheme.colorScheme.background,
+                        // 详情列：整体从右侧滑入（整列位移，不是淡入）
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            AnimatedContent(
-                                targetState = top,
-                                transitionSpec = {
-                                    (slideInHorizontally { it / 6 } + fadeIn(tween(160))) togetherWith
-                                        fadeOut(tween(120))
-                                },
-                                label = "pane",
-                            ) { shown -> pane(shown) }
+                            Box(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
+                                AnimatedContent(
+                                    targetState = top,
+                                    transitionSpec = {
+                                        slideInHorizontally(
+                                            animationSpec = tween(320, easing = FastOutSlowInEasing),
+                                            initialOffsetX = { it },
+                                        ) + fadeIn(tween(180)) togetherWith fadeOut(tween(100))
+                                    },
+                                    label = "pane",
+                                ) { shown -> pane(shown) }
+                            }
                         }
                     }
                 }
@@ -568,20 +589,34 @@ private fun ContainerTransform(
     origin: Offset?,
     content: @Composable () -> Unit,
 ) {
+    // 真位移：从卡片中心出发，一路移动到屏幕中心并放大到整页，
+    // 不是原地缩放 —— 所以能看出「从这张卡长出来的」。
     val anim = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
-        anim.animateTo(1f, tween(durationMillis = 340, easing = FastOutSlowInEasing))
+        anim.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.92f, stiffness = 380f),
+        )
     }
     val p = anim.value
-    Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val s = 0.88f + 0.12f * p
-                scaleX = s
-                scaleY = s
-                alpha = 0.2f + 0.8f * p
-                transformOrigin = TransformOrigin(origin?.x ?: 0.5f, origin?.y ?: 0.5f)
-            },
-    ) { content() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val ox = (origin?.x ?: 0.5f) * w
+        val oy = (origin?.y ?: 0.5f) * h
+        val left = (1f - p) * (ox - w / 2f)
+        val top = (1f - p) * (oy - h / 2f)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = left
+                    translationY = top
+                    val s = 0.82f + 0.18f * p
+                    scaleX = s
+                    scaleY = s
+                    alpha = 0.25f + 0.75f * p
+                },
+        ) { content() }
+    }
 }

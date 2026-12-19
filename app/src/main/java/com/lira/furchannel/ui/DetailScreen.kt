@@ -124,8 +124,12 @@ fun DetailScreen(
             )
         },
     ) { padding ->
+        Box(
+            Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
             contentPadding = PaddingValues(bottom = 28.dp),
         ) {
             /* ---------- 横幅 + 头像 ---------- */
@@ -596,6 +600,7 @@ fun DetailScreen(
                     }
                 }
             }
+        }
         }
     }
 }
