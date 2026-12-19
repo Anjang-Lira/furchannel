@@ -23,6 +23,16 @@ class WebProbe(private val ctx: Context) {
     private var view: WebView? = null
     private var pending: CompletableDeferred<String?>? = null
 
+    /** App 已登录时把 token 写进网页的 localStorage，让兜底读取也是本人视角 */
+    private var token: String? = null
+    private var injected = false
+
+    fun setToken(t: String?) {
+        if (t == token) return
+        token = t
+        injected = false
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun create(): WebView {
         val w = WebView(ctx)
@@ -31,6 +41,14 @@ class WebProbe(private val ctx: Context) {
         w.settings.userAgentString = FurApi.UA
         w.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView, url: String?) {
+                val t = token
+                if (!injected && !t.isNullOrBlank() && url?.contains("fursuit.tv") == true) {
+                    // 先把登录态塞进网页，再重载一次，之后才是真正的个人页
+                    injected = true
+                    v.evaluateJavascript(INJECT_JS(t), null)
+                    v.postDelayed({ v.reload() }, 120)
+                    return
+                }
                 // SPA 首屏渲染比 onPageFinished 晚，轮询 innerText 直到有内容
                 poll(v, 0)
             }
@@ -79,6 +97,15 @@ class WebProbe(private val ctx: Context) {
         }.getOrDefault(raw)
     }
 
+    private fun INJECT_JS(t: String): String {
+        val safe = t.replace("\\", "\\\\").replace("'", "\\'")
+        return "(function(){try{" +
+            "localStorage.setItem('fursuit_token','$safe');" +
+            "localStorage.setItem('token','$safe');" +
+            "localStorage.setItem('access_token','$safe');" +
+            "}catch(e){}})()"
+    }
+
     /** 载入页面并返回渲染后的正文文本；超时或失败返回 null */
     suspend fun read(url: String): String? = withContext(Dispatchers.Main) {
         val w = view ?: return@withContext null
@@ -86,6 +113,6 @@ class WebProbe(private val ctx: Context) {
         val d = CompletableDeferred<String?>()
         pending = d
         runCatching { w.loadUrl(url) }.onFailure { finish(null) }
-        withTimeoutOrNull(15_000) { d.await() }
+        withTimeoutOrNull(22_000) { d.await() }
     }
 }

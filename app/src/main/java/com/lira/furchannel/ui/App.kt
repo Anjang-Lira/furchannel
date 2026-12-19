@@ -79,6 +79,7 @@ fun AppRoot(
     // 网页兜底：API 没有的字段，用登录态下的网页本身去读（只读、不点不填）
     val probe = remember { WebProbe(ctx) }
     DisposableEffect(Unit) { onDispose { probe.destroy() } }
+    LaunchedEffect(loggedIn) { probe.setToken(api.token) }
 
     val openWeb: (String) -> Unit = { url ->
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
