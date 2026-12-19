@@ -1,6 +1,5 @@
 package com.lira.furchannel.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,10 +12,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -28,6 +27,9 @@ import com.lira.furchannel.data.Vdp
 /**
  * 帖子详情：进页面先用 /api/today/{id} 把这条记录补全（原图、真实比例、话题、
  * 官方「更多探索」都在这个接口里），信息流里缺图的条目因此也能看到图。
+ *
+ * 屏宽够大（>= 880dp）时不再把一列内容缩在屏幕中间，
+ * 改成「左图 + 右信息」的两栏详情 —— 空间被用上，图也不会被放大。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,7 +40,6 @@ fun PostDetailScreen(
     onBack: () -> Unit,
     onOpenProfile: (Profile) -> Unit,
     onOpenPost: (TodayPost, Rect?) -> Unit,
-    maxImageHeight: Dp = 420.dp,
 ) {
     var live by remember(post.id) { mutableStateOf(post) }
     var more by remember(post.id) { mutableStateOf<List<TodayPost>>(emptyList()) }
@@ -82,147 +83,238 @@ fun PostDetailScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 28.dp),
-        ) {
-            if (loading) {
-                item("img-load") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(280.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                        Alignment.Center,
-                    ) { CircularProgressIndicator() }
-                }
-            }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            // 单图才走两栏：多图左栏塞不下，老老实实一列往下排
+            val twoPane = maxWidth >= 880.dp && live.images.size <= 1
+            val heroHeight = (maxHeight * 0.68f).coerceIn(280.dp, 720.dp)
 
-            live.images.forEachIndexed { i, url ->
-                item("img-$i") {
-                    BoxWithConstraints(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        val ratio = if (live.images.size == 1) {
-                            live.aspect.coerceIn(0.6f, 1.8f)
-                        } else 1f
-                        // 同时受列宽和屏高约束：取能整幅放下的最大尺寸，居中摆，
-                        // 不再 fillMaxWidth + Fit 撑出一块带底色的灰板
-                        val h = (maxWidth / ratio).coerceAtMost(maxImageHeight)
-                        val w = h * ratio
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                            AsyncImage(
-                                model = url,
-                                contentDescription = null,
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 28.dp),
+            ) {
+                if (loading) {
+                    item("img-load") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(280.dp),
+                            Alignment.Center,
+                        ) { CircularProgressIndicator() }
+                    }
+                }
+
+                if (twoPane) {
+                    item("hero") {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            FitImage(
+                                url = live.images.firstOrNull(),
+                                ratio = live.aspect.coerceIn(0.6f, 1.8f),
+                                maxHeight = heroHeight,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Column(Modifier.width(360.dp)) {
+                                InfoBlock(live, onOpenProfile, compact = true)
+                            }
+                        }
+                    }
+                } else {
+                    live.images.forEachIndexed { i, url ->
+                        item("img-$i") {
+                            FitImage(
+                                url = url,
+                                ratio = if (live.images.size == 1) {
+                                    live.aspect.coerceIn(0.6f, 1.8f)
+                                } else 1f,
+                                maxHeight = heroHeight,
                                 modifier = Modifier
-                                    .width(w)
-                                    .height(h)
-                                    .clip(MaterialTheme.shapes.medium),
-                                contentScale = ContentScale.Fit,
-                            )
-                        }
-                    }
-                }
-            }
-
-            item("body") {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onOpenProfile(live.user) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Avatar(live.user.avatar, 44.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                live.user.displayName.ifBlank { "兽兽" },
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                listOfNotNull(
-                                    niceDate(live.date),
-                                    "@${live.user.username}".takeIf {
-                                        live.user.username.isNotBlank()
-                                    },
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
                             )
                         }
                     }
 
-                    if (live.text.isNotBlank()) {
-                        Spacer(Modifier.height(16.dp))
-                        Text(live.text, style = MaterialTheme.typography.bodyLarge)
+                    item("body") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                            Column(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
+                                InfoBlock(live, onOpenProfile, compact = false)
+                            }
+                        }
                     }
+                }
 
-                    if (live.topics.isNotEmpty()) {
-                        Spacer(Modifier.height(14.dp))
-                        TopicChips(live.topics.map { "#${it.name}" })
-                    }
-
-                    Spacer(Modifier.height(18.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.Pets, "击爪",
-                            Modifier.size(17.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(6.dp))
+                if (more.isNotEmpty()) {
+                    item("more-title") {
+                        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
                         Text(
-                            "${live.likes}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(18.dp))
-                        Text(
-                            "${live.views} 次浏览",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(18.dp))
-                        Text(
-                            "${live.comments} 评论",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            "更多探索",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(
+                                start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp,
+                            ),
                         )
                     }
-
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "本客户端只读：击爪、评论请到网页版",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                }
-                }
-            }
-
-            if (more.isNotEmpty()) {
-                item("more-title") {
-                    HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-                    Text(
-                        "更多探索",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(
-                            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp,
-                        ),
-                    )
-                }
-                items(more, key = { "m-" + it.id }) { p ->
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                            PostCard(post = p, onClick = { origin -> onOpenPost(p, origin) }, onAuthor = {})
+                    if (twoPane) {
+                        // 两栏详情下「更多探索」也铺成两列，别在宽屏里又缩成一条
+                        items(more.chunked(2)) { pair ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                pair.forEach { p ->
+                                    Box(Modifier.weight(1f)) {
+                                        PostCard(
+                                            post = p,
+                                            onClick = { origin -> onOpenPost(p, origin) },
+                                            onAuthor = {},
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    } else {
+                        items(more, key = { "m-" + it.id }) { p ->
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                Box(
+                                    Modifier
+                                        .widthIn(max = 680.dp)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    PostCard(
+                                        post = p,
+                                        onClick = { origin -> onOpenPost(p, origin) },
+                                        onAuthor = {},
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * 图片按真实比例整幅展示：宽、高都给上限，取放得下的最大尺寸居中摆放。
+ * 不用 fillMaxWidth + Fit —— 那样竖图两侧会露出两块底色灰板。
+ */
+@Composable
+private fun FitImage(
+    url: String?,
+    ratio: Float,
+    maxHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    if (url.isNullOrBlank()) return
+    BoxWithConstraints(modifier) {
+        val h = (maxWidth / ratio).coerceAtMost(maxHeight)
+        val w = h * ratio
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                modifier = Modifier
+                    .width(w)
+                    .height(h)
+                    .clip(MaterialTheme.shapes.medium),
+                contentScale = ContentScale.Fit,
+            )
+        }
+    }
+}
+
+/** 作者行 / 正文 / 话题 / 计数：单栏与两栏共用同一份内容 */
+@Composable
+private fun InfoBlock(
+    live: TodayPost,
+    onOpenProfile: (Profile) -> Unit,
+    compact: Boolean,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (compact) 0.dp else 20.dp,
+                end = if (compact) 0.dp else 20.dp,
+                top = if (compact) 4.dp else 16.dp,
+                bottom = if (compact) 4.dp else 16.dp,
+            ),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { onOpenProfile(live.user) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(live.user.avatar, 44.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    live.user.displayName.ifBlank { "兽兽" },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(
+                        niceDate(live.date),
+                        "@${live.user.username}".takeIf { live.user.username.isNotBlank() },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (live.text.isNotBlank()) {
+            Spacer(Modifier.height(16.dp))
+            Text(live.text, style = MaterialTheme.typography.bodyLarge)
+        }
+
+        if (live.topics.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            TopicChips(live.topics.map { "#${it.name}" })
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.Pets, "击爪",
+                Modifier.size(17.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "${live.likes}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(18.dp))
+            Text(
+                "${live.views} 次浏览",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(18.dp))
+            Text(
+                "${live.comments} 评论",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "本客户端只读：击爪、评论请到网页版",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
     }
 }
 

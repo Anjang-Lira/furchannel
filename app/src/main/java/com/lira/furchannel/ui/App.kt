@@ -236,9 +236,6 @@ fun AppRoot(
                     api = api,
                     vdp = vdp,
                     post = shown.post,
-                    // 大屏不该让一张图铺满整屏：按屏幕高度给上限，整幅可见、不用滚
-                    maxImageHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.62f)
-                        .coerceIn(300.dp, 620.dp),
                     onBack = { popOverlay() },
                     onOpenProfile = { u ->
                         stack.add(Overlay.User(u.username.ifBlank { u.id }, u))
@@ -387,10 +384,11 @@ fun AppRoot(
                                 },
                             ) {
                                 Box(
+                                    // widthIn 必须在 fill 之前：先定上限再填满，
+                                    // 反过来会被父级 minWidth 撑开，限宽整个失效
                                     Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = 680.dp)
-                                        .fillMaxHeight(),
+                                        .widthIn(max = 1200.dp)
+                                        .fillMaxSize(),
                                 ) { pane(top) }
                             }
                         }
