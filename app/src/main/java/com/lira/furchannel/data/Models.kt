@@ -244,7 +244,8 @@ object Parser {
 
         return TodayPost(
             id = id,
-            uuid = o["today_uuid"].str().orEmpty(),
+            // feed 的 todays 分支字段叫 uuid，feed_items 分支叫 today_uuid
+            uuid = o["today_uuid"].str() ?: o["uuid"].str().orEmpty(),
             text = text,
             images = imgs,
             user = u?.let { profile(it) } ?: Profile(),
