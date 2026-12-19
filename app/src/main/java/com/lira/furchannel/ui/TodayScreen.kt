@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
+import com.lira.furchannel.data.TodayItem
 import com.lira.furchannel.data.TodayPost
 import com.lira.furchannel.data.Vdp
 import kotlinx.coroutines.launch
