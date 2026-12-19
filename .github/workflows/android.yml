@@ -48,6 +48,25 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      - name: Guard - no emoji in UI
+        run: |
+          python3 - <<'EOF'
+          import pathlib, re, sys
+          pat = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u2665\u2666]')
+          bad = []
+          for root in ('app/src/main/java', 'app/src/main/res'):
+              for f in pathlib.Path(root).rglob('*'):
+                  if f.is_file() and f.suffix in ('.kt', '.xml', '.java'):
+                      for i, line in enumerate(f.read_text(encoding='utf-8', errors='ignore').splitlines(), 1):
+                          if pat.search(line):
+                              bad.append(f'{f}:{i}: {line.strip()[:80]}')
+          if bad:
+              print('::error::界面源码里出现了 emoji，请改用 Material 矢量图标或纯文字')
+              print('\n'.join(bad))
+              sys.exit(1)
+          print('no emoji found')
+          EOF
+
       - name: Grant execute permission
         run: chmod +x ./gradlew
 
