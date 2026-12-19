@@ -234,7 +234,7 @@ class FurApi(private val ctx: Context) {
                 .addFormDataPart("image", "today-${System.currentTimeMillis()}.jpg", bytes.toRequestBody(media))
                 .build()
             val req = Request.Builder()
-                .url(BASE + "/upload-image")
+                .url(BASE + "/api/upload-image")
                 .header("Authorization", "Bearer $t")
                 .header("X-Client-Platform", "web")
                 .post(body)
@@ -245,6 +245,9 @@ class FurApi(private val ctx: Context) {
                 val url = obj?.let {
                     it["imageUrl"].str() ?: it["image_url"].str()
                         ?: it["data"].obj()?.let { d -> d["imageUrl"].str() ?: d["url"].str() }
+                }
+                if (obj == null && raw.trimStart().startsWith("<")) {
+                    throw ApiException("被站点风控拦了，过一会儿再试")
                 }
                 if (!resp.isSuccessful || url.isNullOrBlank() || obj?.get("success").bool() == false) {
                     val msg = obj?.get("message").str()
@@ -288,7 +291,7 @@ class FurApi(private val ctx: Context) {
             put("add_visible_watermark", watermark)
         }.toString()
         val req = Request.Builder()
-            .url(BASE + "/today")
+            .url(BASE + "/api/today")
             .header("Authorization", "Bearer $t")
             .header("X-Client-Platform", "web")
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
@@ -297,6 +300,9 @@ class FurApi(private val ctx: Context) {
             http.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
                 val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                if (obj == null && raw.trimStart().startsWith("<")) {
+                    throw ApiException("被站点风控拦了，过一会儿再试")
+                }
                 if (!resp.isSuccessful || obj?.get("success").bool() == false) {
                     val msg = obj?.get("message").str()
                     throw ApiException(msg ?: writeHint(resp.code))
