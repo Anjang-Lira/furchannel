@@ -80,6 +80,7 @@ object WearSize {
 /** 三个一级页面，对应底部导航条的三格 */
 enum class WearTab(val label: String) {
     Today("今天"),
+    Gather("聚会"),
     Explore("探索"),
     Me("我的"),
 }
@@ -133,14 +134,14 @@ fun WatchFrame(content: @Composable () -> Unit) {
 fun WearNavBar(current: WearTab, onSelect: (WearTab) -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .width(108.dp)
+            .width(124.dp)
             .height(30.dp)
             .clip(RoundedCornerShape(15.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOf(WearTab.Today, WearTab.Explore, WearTab.Me).forEach { tab ->
+        listOf(WearTab.Today, WearTab.Gather, WearTab.Explore, WearTab.Me).forEach { tab ->
             val on = tab == current
             Box(
                 Modifier
@@ -182,6 +183,34 @@ fun WearTabIcon(tab: WearTab, tint: Color, size: Dp) {
                         cap = StrokeCap.Round,
                     )
                 }
+            }
+
+            WearTab.Gather -> {
+                // 两个人形：聚会就是「一群兽兽」
+                drawCircle(
+                    tint,
+                    radius = w * 0.15f,
+                    center = Offset(w * 0.33f, h * 0.36f),
+                    style = Stroke(stroke),
+                )
+                drawArc(
+                    tint, 200f, 140f, false,
+                    topLeft = Offset(w * 0.06f, h * 0.52f),
+                    size = Size(w * 0.55f, h * 0.5f),
+                    style = Stroke(stroke, cap = StrokeCap.Round),
+                )
+                drawCircle(
+                    tint,
+                    radius = w * 0.13f,
+                    center = Offset(w * 0.68f, h * 0.42f),
+                    style = Stroke(stroke),
+                )
+                drawArc(
+                    tint, 200f, 140f, false,
+                    topLeft = Offset(w * 0.46f, h * 0.58f),
+                    size = Size(w * 0.48f, h * 0.44f),
+                    style = Stroke(stroke, cap = StrokeCap.Round),
+                )
             }
 
             WearTab.Explore -> {
@@ -358,6 +387,128 @@ fun WearHint(text: String, onClick: (() -> Unit)? = null) {
                         .clickable(onClick = onClick)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
+            }
+        }
+    }
+}
+
+/** 分组小标题：手表上一层 24dp 的卡片太占地方，标题就是标题，不加底 */
+@Composable
+fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+    )
+}
+
+/** 通用行：一份标题 + 一份副文案，整行可点。二级页的入口、列表、设置项都用它 */
+@Composable
+fun RowCard(
+    title: String,
+    sub: String? = null,
+    trailing: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Card(
+        onClick = { onClick?.invoke() },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(WearSize.cardCorner),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!trailing.isNullOrBlank()) {
+                    Text(
+                        trailing,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (!sub.isNullOrBlank()) {
+                Text(
+                    sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 二级页头：一行「返回」+ 页名。手表没有标题栏，返回这件事必须能单手点到 */
+@Composable
+fun PageTop(title: String, onBack: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    "返回",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
+/** 用户行：头像 + 名字 + 一行元信息。列表里重复出现二十次的组件 */
+@Composable
+fun WearUserRow(p: com.lira.furchannel.data.Profile, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(WearSize.cardCorner),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WearAvatar(p.avatar, 28.dp)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    p.displayName.ifBlank { "兽兽" },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = listOfNotNull(
+                    p.species?.takeIf { it.isNotBlank() },
+                    p.location?.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

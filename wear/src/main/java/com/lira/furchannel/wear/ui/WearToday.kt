@@ -36,7 +36,12 @@ import com.lira.furchannel.data.TodayPost
  * 这是 Wear OS 系统应用的标准行为。顶部时间条用官方的 TimeText，风格才跟系统一致。
  */
 @Composable
-fun WearToday(api: FurApi, onOpen: (TodayPost) -> Unit) {
+fun WearToday(
+    api: FurApi,
+    onOpen: (TodayPost) -> Unit,
+    onRandom: () -> Unit,
+    onCompose: () -> Unit,
+) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -83,6 +88,8 @@ fun WearToday(api: FurApi, onOpen: (TodayPost) -> Unit) {
                         WearPostCard(p) { onOpen(p) }
                     }
                     item { TextAction("刷新今天") { tick++ } }
+                    item { TextAction("随机一只") { onRandom() } }
+                    item { TextAction("发一条今天") { onCompose() } }
                 }
 
                 TimeText(modifier = Modifier.align(Alignment.TopCenter))
