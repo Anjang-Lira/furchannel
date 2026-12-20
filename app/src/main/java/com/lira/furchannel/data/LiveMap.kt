@@ -263,7 +263,10 @@ object LiveMapList {
                 (o[k] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
             }
             val name = str("nickname", "username", "display_name") ?: str("user_id") ?: "成员"
-            val city = str("location_city", "city", "location_text", "location_district", "province") ?: ""
+            val city = str(
+                "location_city", "city", "location_text", "location_district",
+                "province", "location",
+            ) ?: ""
             val gran = str("granularity", "share_granularity", "location_visibility", "visibility") ?: ""
             val avatar = str("avatar_url", "avatar", "avatarUrl")
             val uid = str("user_id", "username", "id") ?: ""

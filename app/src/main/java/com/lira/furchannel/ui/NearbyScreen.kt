@@ -143,8 +143,9 @@ fun NearbyScreen(
     var entered by remember { mutableStateOf<LmGroup?>(null) }
     var memberPins by remember { mutableStateOf<List<MapPoint>>(emptyList()) }
     var memStatus by remember { mutableStateOf("未加载") }
-    val clusters = remember(memberRows) {
-        memberRows
+    var groupMemberLocs by remember { mutableStateOf<List<LmLoc>>(emptyList()) }
+    val clusters = remember(memberRows, groupMemberLocs) {
+        (memberRows + groupMemberLocs)
             .filter { it.city.isNotBlank() }
             .groupBy { it.city.trim() }
             .mapNotNull { (city, list) ->
@@ -409,6 +410,40 @@ fun NearbyScreen(
                 }
             }
         }
+        // 成员名单：官方「查看群组成员」那条路，成员资料的所在地是公开字段
+        val memberPaths = listOf(
+            "/api/groups/$uuid/members?limit=200",
+            "/api/live-map/groups/$uuid/members?limit=200",
+            "/api/groups/$uuid/members",
+            "/api/live-map/groups/$uuid/members",
+        )
+        val extra = ArrayList<LmLoc>()
+        memberPaths.forEach { path ->
+            val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
+            if (r.first in 200..299) {
+                LiveMapList.locations(r.second).forEach { l ->
+                    if (l.city.isNotBlank() && extra.none { it.userId == l.userId && it.name == l.name }) {
+                        extra += l
+                    }
+                }
+            }
+        }
+        if (extra.isNotEmpty()) {
+            groupMemberLocs = extra
+            if (src.isBlank()) src = "成员名单"
+        }
+
+        extra.forEachIndexed { i, l ->
+            val city = CityIndex.find(l.city) ?: return@forEachIndexed
+            val key = "m:${l.userId.ifBlank { l.name }}:$i"
+            if (acc.containsKey(key)) return@forEachIndexed
+            acc[key] = MapPoint(
+                city.lat, city.lng, l.name,
+                listOfNotNull(l.city, "城市粒度").joinToString(" · "),
+                isGroup = true, avatar = l.avatar,
+            )
+        }
+
         memberPins = acc.values.toList()
         memStatus = when {
             acc.isEmpty() -> "接口没回点位（$shown 条原始记录）"
