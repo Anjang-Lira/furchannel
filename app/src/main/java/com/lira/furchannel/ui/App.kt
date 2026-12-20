@@ -123,6 +123,13 @@ fun AppRoot(
     var feedVersion by remember { mutableIntStateOf(0) }
     val snackHost = remember { SnackbarHostState() }
 
+    // 登录态一恢复就把自己的档案拉回来：首页「我的名片」不该等用户走进「我的」页
+    LaunchedEffect(loggedIn, api.token) {
+        if (loggedIn && me == null) {
+            runCatching { api.me() }.getOrNull()?.let { me = it }
+        }
+    }
+
     // 网页兜底：API 没有的字段，用登录态下的网页本身去读（只读、不点不填）
     val probe = remember { WebProbe(ctx) }
     // 第二个数据源宿主：网页版今天的隐藏渲染器

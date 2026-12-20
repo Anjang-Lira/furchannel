@@ -226,8 +226,6 @@ fun TodayScreen(
             }
         }
 
-        me?.let { MyBadgeEntry(it, onOpenBadge) }
-
         refreshError?.let { msg ->
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -309,6 +307,9 @@ fun TodayScreen(
                 contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                me?.let { self ->
+                    item("badge") { MyBadgeEntry(self, onOpenBadge) }
+                }
                 items(posts, key = { it.id }) { post ->
                     PostCard(
                         post = post,
@@ -371,34 +372,37 @@ internal fun PostCard(
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val maxH = 460.dp
                     val minRatio = maxWidth / maxH
-                    val ratio = post.aspect.coerceIn(0.7f, 1.6f).coerceAtLeast(minRatio)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(ratio)
-                        .clip(MaterialTheme.shapes.large),
-                ) {
-                    AsyncImage(
-                        model = img,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                    if (post.images.size > 1) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
-                            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-                        ) {
-                            Text(
-                                "${post.images.size} 张",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    val raw = post.aspect.takeIf { it.isFinite() && it > 0f } ?: (4f / 3f)
+                    val ratio = raw.coerceIn(0.7f, 1.6f).coerceAtLeast(minRatio)
+                    // 形状交给 Surface 定：内容一定被裁进圆角，跟图片本身的比例无关
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(ratio),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            AsyncImage(
+                                model = img,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
                             )
+                            if (post.images.size > 1) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                                ) {
+                                    Text(
+                                        "${post.images.size} 张",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
                         }
                     }
-                }
                 }
             }
 
