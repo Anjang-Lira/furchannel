@@ -1,5 +1,8 @@
 package com.lira.furchannel
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -9,12 +12,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Vdp
@@ -56,6 +62,18 @@ class MainActivity : ComponentActivity() {
                 "light" -> false
                 "dark" -> true
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+
+            // 状态栏 / 导航栏图标的深浅要跟着「应用内的主题」走，而不是系统主题：
+            // enableEdgeToEdge() 只在 onCreate 按系统 uiMode 定一次，
+            // 所以强制深色（或强制浅色）时状态栏图标会留在错误的颜色上。
+            val view = LocalView.current
+            SideEffect {
+                val activity = view.context.findActivity() ?: return@SideEffect
+                WindowCompat.getInsetsController(activity.window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
             }
 
             FurCardTheme(dark = dark, dynamic = dynamicColor, palette = palette) {
@@ -123,4 +141,14 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         pendingLink = intent.data
     }
+}
+
+/** 从 Compose 的 context 往回到 Activity（中间可能套了 ContextThemeWrapper） */
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
