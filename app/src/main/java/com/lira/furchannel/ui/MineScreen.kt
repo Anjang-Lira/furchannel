@@ -104,18 +104,23 @@ fun MineScreen(
         }
     }
 
-    ListViewport {
+    Column(Modifier.fillMaxSize()) {
+        // 页标题常驻：往下翻卡片时它不动，卡片从它下沿的 20dp 圆角里收进去
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(start = Pad.screen, end = Pad.screen, top = 12.dp, bottom = 4.dp),
+        ) {
+            Text("我的", style = MaterialTheme.typography.headlineMedium)
+        }
+
+        ListViewport(Modifier.weight(1f)) {
         LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
                 verticalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
-                item("header") {
-                    Box(Modifier.padding(start = 8.dp)) {
-                        Text("我的", style = MaterialTheme.typography.headlineMedium)
-                    }
-                }
-
                 /* ---------- 个人资料 ---------- */
                 item("profile") {
                     Card(
@@ -482,6 +487,7 @@ fun MineScreen(
                     }
                 }
             }
+    }
     }
 }
 
