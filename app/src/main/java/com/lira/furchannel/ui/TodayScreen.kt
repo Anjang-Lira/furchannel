@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,10 +19,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -329,31 +326,14 @@ fun TodayScreen(
                     .padding(horizontal = Pad.screen)
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
             ) {
-                val listState = rememberLazyListState()
-                // 只有「头顶已经越过视口顶线」的那一条在动，其余一律 0。
-                // 记 (下标, 越线像素)：越线多少，就把这张卡的图片往上收多少。
-                // 卡片自己的 offset 只由它前面那些卡决定，收图不影响它自己的位置，
-                // 所以这个反馈是单向的，不会来回抖。
-                val shrinkInfo by remember(listState) {
-                    derivedStateOf {
-                        val info = listState.layoutInfo
-                        val vp = info.viewportStartOffset
-                        val first = info.visibleItemsInfo.firstOrNull { it.offset < vp }
-                        if (first == null) -1 to 0
-                        else first.index to (vp - first.offset)
-                    }
-                }
-
                 LazyColumn(
-                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
                     verticalArrangement = Arrangement.spacedBy(Gap.m),
                 ) {
-                    itemsIndexed(posts, key = { _, post -> post.id }) { index, post ->
+                    items(posts, key = { it.id }) { post ->
                         PostCard(
                             post = post,
-                            shrinkPx = if (index == shrinkInfo.first) shrinkInfo.second else 0,
                             onClick = { origin -> onOpenPost(post, origin) },
                             onAuthor = { onOpenProfile(post.user) },
                         )
@@ -368,8 +348,6 @@ fun TodayScreen(
 @Composable
 internal fun PostCard(
     post: TodayPost,
-    /** 这张卡顶部已被顶线吃掉多少像素：图片先按这个量往上收，收完才轮到头像和 ID */
-    shrinkPx: Int = 0,
     onClick: (Rect?) -> Unit,
     onAuthor: () -> Unit,
 ) {
@@ -410,6 +388,7 @@ internal fun PostCard(
             }
 
             if (!img.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
                 // 卡片图给个高度上限：大屏上一张竖图不该占满整屏。
                 // 超出时把显示比例往下拉（Crop 掉边上），而不是让卡片无限变高。
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -417,54 +396,34 @@ internal fun PostCard(
                     val minRatio = maxWidth / maxH
                     val raw = post.aspect.takeIf { it.isFinite() && it > 0f } ?: (4f / 3f)
                     val ratio = raw.coerceIn(0.7f, 1.6f).coerceAtLeast(minRatio)
-                    val fullH = maxWidth / ratio
-                    val taken = with(LocalDensity.current) { shrinkPx.toDp() }
-                    val visH = (fullH - taken).coerceAtLeast(0.dp)
-                    // 图片收完之后由同一股滚动量继续吃上面那 12dp 间距，
-                    // 免得图归零的瞬间文本往上跳一跳
-                    val gapVis = (Gap.m - (taken - fullH).coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
-                    // 圆角跟着高度缓收：20dp 半在窄条上会把两端顶成半圆（胶囊），
-                    // 夹到高度一半以内它就始终是个带圆角的窄矩形
-                    val r = minOf(20.dp, visH / 2)
-
-                    if (visH > 0.dp) {
-                        Spacer(Modifier.height(gapVis))
-                        // 框在这条卡上先内缩（16dp 由列表视口统一给）、再按 20dp 圆角裁切；
-                        // 图片本身保持满高、按 eaten 往上平移，于是它是被「卷」上去的，
-                        // 框和图片同步收缩，观感一致，也不会留下空档
-                        Surface(
-                            shape = RoundedCornerShape(r),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.fillMaxWidth().height(visH),
-                        ) {
-                            Box(Modifier.fillMaxSize().clipToBounds()) {
-                                AsyncImage(
-                                    model = img,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(fullH)
-                                        .offset(y = -taken),
-                                    contentScale = ContentScale.Crop,
-                                )
-                                if (post.images.size > 1) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-                                    ) {
-                                        Text(
-                                            "${post.images.size} 张",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                        )
-                                    }
+                    // 形状交给 Surface 定：内容一定被裁进圆角，跟图片本身的比例无关
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(ratio),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            AsyncImage(
+                                model = img,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                            if (post.images.size > 1) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                                ) {
+                                    Text(
+                                        "${post.images.size} 张",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    )
                                 }
                             }
                         }
-                    } else if (gapVis > 0.dp) {
-                        Spacer(Modifier.height(gapVis))
                     }
                 }
             }

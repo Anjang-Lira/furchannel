@@ -285,144 +285,146 @@ private fun FootprintTab(
         return
     }
     val grouped = list.groupBy { it.day.ifBlank { "更早" } }
-    LazyColumn(
-        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
-        verticalArrangement = Arrangement.spacedBy(Gap.m),
-    ) {
-        item("stats") {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-                modifier = Modifier.fillMaxWidth(),
+    ListViewport {
+        LazyColumn(
+                contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                verticalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
-                Column(Modifier.padding(horizontal = Pad.card, vertical = Pad.card)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Column {
-                            Text(
-                                (if (stats.total > 0) stats.total else total).toString(),
-                                style = MaterialTheme.typography.displaySmall,
-                            )
-                            Text(
-                                "总足迹",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(Gap.xl))
-                        Column {
-                            Text(
-                                stats.today.toString(),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                "今天",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                item("stats") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(horizontal = Pad.card, vertical = Pad.card)) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Column {
+                                    Text(
+                                        (if (stats.total > 0) stats.total else total).toString(),
+                                        style = MaterialTheme.typography.displaySmall,
+                                    )
+                                    Text(
+                                        "总足迹",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.width(Gap.xl))
+                                Column {
+                                    Text(
+                                        stats.today.toString(),
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        "今天",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
 
-                    if (stats.most.isNotEmpty()) {
-                        Spacer(Modifier.height(Gap.l))
-                        HorizontalDivider()
-                        Spacer(Modifier.height(Gap.m))
-                        Text(
-                            "最常访问",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(Gap.s))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.m)) {
-                            itemsIndexed(stats.most.take(8)) { _, f ->
-                                Row(
-                                    Modifier
-                                        .clip(MaterialTheme.shapes.small)
-                                        .clickable { onOpenProfile(f.asProfile()) },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Avatar(f.avatar, AvatarSize.row)
-                                    Spacer(Modifier.width(8.dp))
-                                    Column {
-                                        Text(
-                                            f.displayName,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            "访问 " + f.visitCount + " 次",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                            if (stats.most.isNotEmpty()) {
+                                Spacer(Modifier.height(Gap.l))
+                                HorizontalDivider()
+                                Spacer(Modifier.height(Gap.m))
+                                Text(
+                                    "最常访问",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(Gap.s))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.m)) {
+                                    itemsIndexed(stats.most.take(8)) { _, f ->
+                                        Row(
+                                            Modifier
+                                                .clip(MaterialTheme.shapes.small)
+                                                .clickable { onOpenProfile(f.asProfile()) },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Avatar(f.avatar, AvatarSize.row)
+                                            Spacer(Modifier.width(8.dp))
+                                            Column {
+                                                Text(
+                                                    f.displayName,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    "访问 " + f.visitCount + " 次",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        grouped.forEach { (day, rows) ->
-            item("d-$day") {
-                Text(
-                    dayLabel(day),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = Gap.s, top = Gap.m),
-                )
-            }
-            itemsIndexed(rows) { i, f ->
-                Card(
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable { onOpenProfile(f.asProfile()) },
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = Pad.card, vertical = Pad.rowV),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Avatar(f.avatar, AvatarSize.row)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                f.displayName,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                "@" + f.username,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                grouped.forEach { (day, rows) ->
+                    item("d-$day") {
                         Text(
-                            if (f.visitCount > 1) "${f.visitCount} 次" else fmtDayTime(f.visitedAt),
-                            style = MaterialTheme.typography.labelSmall,
+                            dayLabel(day),
+                            style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = Gap.s, top = Gap.m),
                         )
                     }
+                    itemsIndexed(rows) { i, f ->
+                        Card(
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { onOpenProfile(f.asProfile()) },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = Pad.card, vertical = Pad.rowV),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Avatar(f.avatar, AvatarSize.row)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        f.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "@" + f.username,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    if (f.visitCount > 1) "${f.visitCount} 次" else fmtDayTime(f.visitedAt),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item("tail") {
+                    Text(
+                        "共 $total 条足迹 · 来自服务端，本地只留一份缓存",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    )
                 }
             }
-        }
-
-        item("tail") {
-            Text(
-                "共 $total 条足迹 · 来自服务端，本地只留一份缓存",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            )
-        }
     }
 }
 
@@ -441,76 +443,78 @@ private fun CardsTab(
         StateBox(loading = loading, error = error, empty = "名片夹还是空的", onRetry = onRetry)
         return
     }
-    LazyColumn(
-        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
-        verticalArrangement = Arrangement.spacedBy(Gap.m),
-    ) {
-        item("head") {
-            Text(
-                "共 $total 张名片",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
-        items(list, key = { it.id.ifBlank { it.username } }) { c ->
-            Card(
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable { onOpenProfile(c.asProfile()) },
+    ListViewport {
+        LazyColumn(
+                contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                verticalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
-                Row(
-                    Modifier.padding(horizontal = Pad.card, vertical = Pad.rowV),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Avatar(c.avatar, AvatarSize.card)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                c.displayName,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (c.group.isNotBlank()) {
-                                Spacer(Modifier.width(6.dp))
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                ) {
+                item("head") {
+                    Text(
+                        "共 $total 张名片",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                items(list, key = { it.id.ifBlank { it.username } }) { c ->
+                    Card(
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable { onOpenProfile(c.asProfile()) },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = Pad.card, vertical = Pad.rowV),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Avatar(c.avatar, AvatarSize.card)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        c.group,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        c.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (c.group.isNotBlank()) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                        ) {
+                                            Text(
+                                                c.group,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "@" + c.username,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (c.notes.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        c.notes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
                         }
-                        Text(
-                            "@" + c.username,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (c.notes.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                c.notes,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
                     }
                 }
             }
-        }
     }
 }
 
@@ -527,139 +531,141 @@ private fun BenefitsTab(
         StateBox(loading = loading, error = error, empty = "服务端没有返回权益数据", onRetry = onRetry)
         return
     }
-    LazyColumn(
-        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
-        verticalArrangement = Arrangement.spacedBy(Gap.m),
-    ) {
-        item("level") {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+    ListViewport {
+        LazyColumn(
+                contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                verticalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "Lv" + data.level,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                data.title.ifBlank { "Lv" + data.level },
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                if (data.nextExp > 0) "${data.exp} / ${data.nextExp} EXP"
-                                else "${data.exp} EXP",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            (data.progress * 100).toInt().toString() + "%",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    LinearProgressIndicator(
-                        progress = { data.progress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-
-        if (data.current.isNotEmpty()) {
-            item("cur") {
-                BenefitBlock("当前等级权益", data.current)
-            }
-        }
-        if (data.next.isNotEmpty()) {
-            item("next") {
-                BenefitBlock("下一级权益", data.next)
-            }
-        }
-
-        if (data.tasks.isNotEmpty()) {
-            item("task-title") {
-                Text(
-                    "升级任务",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                )
-            }
-            itemsIndexed(data.tasks) { i, t ->
-                Card(
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                item("level") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(t.title, style = MaterialTheme.typography.titleSmall)
-                            if (t.desc.isNotBlank()) {
-                                Text(
-                                    t.desc,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        if (t.completed) {
+                        Column(Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Filled.Check,
-                                    null,
-                                    Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(Modifier.width(4.dp))
+                                Box(
+                                    Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "Lv" + data.level,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        data.title.ifBlank { "Lv" + data.level },
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Text(
+                                        if (data.nextExp > 0) "${data.exp} / ${data.nextExp} EXP"
+                                        else "${data.exp} EXP",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 Text(
-                                    if (t.claimed) "已领取" else "已完成",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    (data.progress * 100).toInt().toString() + "%",
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                        } else {
-                            Text(
-                                "未完成",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline,
+                            Spacer(Modifier.height(12.dp))
+                            LinearProgressIndicator(
+                                progress = { data.progress },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
                 }
-            }
-        }
 
-        item("tail") {
-            Text(
-                "等级、权益与任务都取自 /api/users/me/benefits；领取奖励需要网页版操作。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-            )
-        }
+                if (data.current.isNotEmpty()) {
+                    item("cur") {
+                        BenefitBlock("当前等级权益", data.current)
+                    }
+                }
+                if (data.next.isNotEmpty()) {
+                    item("next") {
+                        BenefitBlock("下一级权益", data.next)
+                    }
+                }
+
+                if (data.tasks.isNotEmpty()) {
+                    item("task-title") {
+                        Text(
+                            "升级任务",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        )
+                    }
+                    itemsIndexed(data.tasks) { i, t ->
+                        Card(
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(t.title, style = MaterialTheme.typography.titleSmall)
+                                    if (t.desc.isNotBlank()) {
+                                        Text(
+                                            t.desc,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (t.completed) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Filled.Check,
+                                            null,
+                                            Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            if (t.claimed) "已领取" else "已完成",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        "未完成",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item("tail") {
+                    Text(
+                        "等级、权益与任务都取自 /api/users/me/benefits；领取奖励需要网页版操作。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    )
+                }
+            }
     }
 }
 

@@ -143,12 +143,14 @@ fun GatheringScreen(
                 onRetry = { scope.launch { load() } },
             )
             list.isEmpty() -> StateBox(loading = false, error = null, empty = "$year 年 $month 月还没有场次")
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
-                verticalArrangement = Arrangement.spacedBy(Gap.m),
-            ) {
-                items(list, key = { it.id }) { g -> GatheringCard(g) }
+            else -> ListViewport {
+        LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                        verticalArrangement = Arrangement.spacedBy(Gap.m),
+                    ) {
+                        items(list, key = { it.id }) { g -> GatheringCard(g) }
+                    }
             }
         }
     }

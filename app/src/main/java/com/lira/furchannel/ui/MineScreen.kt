@@ -104,382 +104,384 @@ fun MineScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
-        verticalArrangement = Arrangement.spacedBy(Gap.m),
-    ) {
-        item("header") {
-            Box(Modifier.padding(start = 8.dp)) {
-                Text("我的", style = MaterialTheme.typography.headlineMedium)
-            }
-        }
-
-        /* ---------- 个人资料 ---------- */
-        item("profile") {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-                modifier = Modifier.fillMaxWidth(),
+    ListViewport {
+        LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                verticalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
-                if (!loggedIn) {
-                    Column(Modifier.padding(20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier
-                                    .size(52.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Filled.Person, null, Modifier.size(26.dp))
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("还没有登录", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "登录后可以看自己的主页、时间线与收藏",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Filled.Login, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("登录兽频道")
-                        }
+                item("header") {
+                    Box(Modifier.padding(start = 8.dp)) {
+                        Text("我的", style = MaterialTheme.typography.headlineMedium)
                     }
-                } else {
-                    val p = me
-                    Column(Modifier.padding(20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(p?.avatar, AvatarSize.header)
-                            Spacer(Modifier.width(16.dp))
-                            Column(Modifier.weight(1f)) {
+                }
+
+                /* ---------- 个人资料 ---------- */
+                item("profile") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (!loggedIn) {
+                            Column(Modifier.padding(20.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        p?.displayName ?: "正在读取…",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (p?.verified == true) {
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(
-                                            Icons.Filled.Verified,
-                                            "已认证",
-                                            Modifier.size(16.dp),
-                                            tint = MaterialTheme.colorScheme.primary,
+                                    Box(
+                                        Modifier
+                                            .size(52.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Filled.Person, null, Modifier.size(26.dp))
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("还没有登录", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "登录后可以看自己的主页、时间线与收藏",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
-                                if (p != null && p.username.isNotBlank()) {
+                                Spacer(Modifier.height(16.dp))
+                                Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Filled.Login, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("登录兽频道")
+                                }
+                            }
+                        } else {
+                            val p = me
+                            Column(Modifier.padding(20.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Avatar(p?.avatar, AvatarSize.header)
+                                    Spacer(Modifier.width(16.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                p?.displayName ?: "正在读取…",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (p?.verified == true) {
+                                                Spacer(Modifier.width(4.dp))
+                                                Icon(
+                                                    Icons.Filled.Verified,
+                                                    "已认证",
+                                                    Modifier.size(16.dp),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                        if (p != null && p.username.isNotBlank()) {
+                                            Text(
+                                                "@${p.username}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        val meta = listOfNotNull(
+                                            p?.species?.takeIf { it.isNotBlank() },
+                                            p?.location?.takeIf { it.isNotBlank() },
+                                            p?.level?.takeIf { it > 0 }?.let { "Lv$it" },
+                                        ).joinToString(" · ")
+                                        if (meta.isNotEmpty()) {
+                                            Text(
+                                                meta,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (p != null && !p.intro.isNullOrBlank() &&
+                                    !p.intro!!.startsWith("这只兽兽很神秘")
+                                ) {
+                                    Spacer(Modifier.height(12.dp))
                                     Text(
-                                        "@${p.username}",
+                                        p.intro!!,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                val meta = listOfNotNull(
-                                    p?.species?.takeIf { it.isNotBlank() },
-                                    p?.location?.takeIf { it.isNotBlank() },
-                                    p?.level?.takeIf { it > 0 }?.let { "Lv$it" },
-                                ).joinToString(" · ")
-                                if (meta.isNotEmpty()) {
+                                Spacer(Modifier.height(16.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    p?.let {
+                                        FilledTonalButton(
+                                            onClick = { onOpen(it) },
+                                            modifier = Modifier.weight(1f),
+                                        ) { Text("我的主页") }
+                                    }
+                                    OutlinedButton(
+                                        onClick = onOpenFavs,
+                                        modifier = Modifier.weight(1f),
+                                    ) { Text("收藏 $favCount") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                /* ---------- 社交（置顶栏目，通知 + 扩列） ---------- */
+                if (loggedIn && socialEnabled) {
+                    item("social") {
+                        Card(
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.large)
+                                .clickable(onClick = onOpenSocial),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(Pad.card),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Forum, null, Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(Gap.m))
+                                Column(Modifier.weight(1f)) {
+                                    Text("社交", style = MaterialTheme.typography.titleMedium)
+                                    Spacer(Modifier.height(2.dp))
                                     Text(
-                                        meta,
+                                        if (unread > 0) "通知 $unread 条未读 · 扩列申请"
+                                        else "通知中心 · 扩列申请",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                            }
-                        }
-                        if (p != null && !p.intro.isNullOrBlank() &&
-                            !p.intro!!.startsWith("这只兽兽很神秘")
-                        ) {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                p.intro!!,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            p?.let {
-                                FilledTonalButton(
-                                    onClick = { onOpen(it) },
-                                    modifier = Modifier.weight(1f),
-                                ) { Text("我的主页") }
-                            }
-                            OutlinedButton(
-                                onClick = onOpenFavs,
-                                modifier = Modifier.weight(1f),
-                            ) { Text("收藏 $favCount") }
-                        }
-                    }
-                }
-            }
-        }
-
-        /* ---------- 社交（置顶栏目，通知 + 扩列） ---------- */
-        if (loggedIn && socialEnabled) {
-            item("social") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .clickable(onClick = onOpenSocial),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(Pad.card),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Filled.Forum, null, Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(Gap.m))
-                        Column(Modifier.weight(1f)) {
-                            Text("社交", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                if (unread > 0) "通知 $unread 条未读 · 扩列申请"
-                                else "通知中心 · 扩列申请",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (unread > 0) {
-                            Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                Text(
-                                    if (unread > 99) "99+" else unread.toString(),
-                                    modifier = Modifier.padding(horizontal = 6.dp),
+                                if (unread > 0) {
+                                    Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                        Text(
+                                            if (unread > 99) "99+" else unread.toString(),
+                                            modifier = Modifier.padding(horizontal = 6.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(Gap.s))
+                                }
+                                Icon(
+                                    Icons.Filled.ChevronRight, null, Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Spacer(Modifier.width(Gap.s))
                         }
-                        Icon(
-                            Icons.Filled.ChevronRight, null, Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
-            }
-        }
 
-        /* ---------- 云端档案（置顶栏目） ---------- */
-        if (loggedIn && cloudEnabled) {
-            item("cloud-label") {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("云端档案", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onOpenCloud) { Text("全部") }
-                }
-            }
+                /* ---------- 云端档案（置顶栏目） ---------- */
+                if (loggedIn && cloudEnabled) {
+                    item("cloud-label") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("云端档案", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = onOpenCloud) { Text("全部") }
+                        }
+                    }
 
-            item("cloud-row") {
-                Row(horizontalArrangement = Arrangement.spacedBy(Gap.m)) {
-                    CloudTile(
-                        title = "浏览足迹",
-                        value = summary.stats.total.toString(),
-                        sub = if (summary.stats.today > 0) "今天 ${summary.stats.today} 次" else "共 ${summary.stats.total} 条",
-                        icon = Icons.Filled.History,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCloud,
-                    )
-                    CloudTile(
-                        title = "名片夹",
-                        value = summary.cardCount.toString(),
-                        sub = "张名片",
-                        icon = Icons.Filled.Contacts,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCloud,
-                    )
-                }
-            }
-
-            item("cloud-benefit") {
-                val b = summary.benefit
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .clickable(onClick = onOpenCloud),
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("权益中心", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            Text(
-                                when {
-                                    b == null -> "查看"
-                                    b.level > 0 -> "Lv" + b.level
-                                    else -> "查看"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                    item("cloud-row") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Gap.m)) {
+                            CloudTile(
+                                title = "浏览足迹",
+                                value = summary.stats.total.toString(),
+                                sub = if (summary.stats.today > 0) "今天 ${summary.stats.today} 次" else "共 ${summary.stats.total} 条",
+                                icon = Icons.Filled.History,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenCloud,
+                            )
+                            CloudTile(
+                                title = "名片夹",
+                                value = summary.cardCount.toString(),
+                                sub = "张名片",
+                                icon = Icons.Filled.Contacts,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenCloud,
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
+                    }
+
+                    item("cloud-benefit") {
+                        val b = summary.benefit
+                        Card(
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.large)
+                                .clickable(onClick = onOpenCloud),
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("权益中心", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                    Text(
+                                        when {
+                                            b == null -> "查看"
+                                            b.level > 0 -> "Lv" + b.level
+                                            else -> "查看"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    when {
+                                        b == null -> "等级权益、升级任务与认证权益"
+                                        b.nextExp > 0 -> "${b.exp} / ${b.nextExp} EXP · 距下一级还有 ${(b.nextExp - b.exp).coerceAtLeast(0)}"
+                                        else -> "${b.exp} EXP"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (b != null && b.level > 0) {
+                                    Spacer(Modifier.height(10.dp))
+                                    LinearProgressIndicator(
+                                        progress = { b.progress },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                /* ---------- 设置列表 ---------- */
+                item("s-label") {
+                    Text(
+                        "设置",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                    )
+                }
+
+                item("s-card") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            ListItem(
+                                headlineContent = { Text("收藏的兽兽") },
+                                supportingContent = { Text("$favCount 只") },
+                                leadingContent = { Icon(Icons.Filled.Bookmark, null) },
+                                trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                                modifier = Modifier.clickable(onClick = onOpenFavs),
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            )
+
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+
+                            ListItem(
+                                headlineContent = { Text("随机吸兽") },
+                                supportingContent = { Text("从今天流与探索图墙里随机抽一条") },
+                                leadingContent = { Icon(Icons.Filled.Shuffle, null) },
+                                trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                                modifier = Modifier.clickable(onClick = onOpenRandom),
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            )
+
+                            if (searchEnabled) {
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                ListItem(
+                                    headlineContent = { Text("全文搜索") },
+                                    supportingContent = { Text("本地索引：正文 / 作者 / 昵称") },
+                                    leadingContent = { Icon(Icons.Filled.Search, null) },
+                                    trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                                    modifier = Modifier.clickable(onClick = onOpenSearch),
+                                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                                )
+                            }
+
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+
+                            ListItem(
+                                headlineContent = { Text("发帖热力图") },
+                                supportingContent = { Text("最近 52 周的产粮节奏") },
+                                leadingContent = { Icon(Icons.Filled.Timeline, null) },
+                                trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                                modifier = Modifier.clickable(onClick = onOpenHeat),
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            )
+
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+
+                            ListItem(
+                                headlineContent = { Text("设置") },
+                                supportingContent = { Text("个性化 · 缓存 · 扩展 · 关于") },
+                                leadingContent = { Icon(Icons.Filled.Settings, null) },
+                                trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                                modifier = Modifier.clickable(onClick = onOpenSettings),
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            )
+                        }
+                    }
+                }
+
+                if (loggedIn) {
+                    item("logout") {
+                        Card(
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ListItem(
+                                headlineContent = {
+                                    Text("退出登录", color = MaterialTheme.colorScheme.error)
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Filled.Logout,
+                                        null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                modifier = Modifier.clickable {
+                                    onLogout()
+                                    onMessage("已退出登录")
+                                },
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            )
+                        }
+                    }
+                }
+
+                item("about") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
-                            when {
-                                b == null -> "等级权益、升级任务与认证权益"
-                                b.nextExp > 0 -> "${b.exp} / ${b.nextExp} EXP · 距下一级还有 ${(b.nextExp - b.exp).coerceAtLeast(0)}"
-                                else -> "${b.exp} EXP"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
+                            "兽名片 · 第三方只读客户端",
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (b != null && b.level > 0) {
-                            Spacer(Modifier.height(10.dp))
-                            LinearProgressIndicator(
-                                progress = { b.progress },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        /* ---------- 设置列表 ---------- */
-        item("s-label") {
-            Text(
-                "设置",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp, top = 8.dp),
-            )
-        }
-
-        item("s-card") {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column {
-                    ListItem(
-                        headlineContent = { Text("收藏的兽兽") },
-                        supportingContent = { Text("$favCount 只") },
-                        leadingContent = { Icon(Icons.Filled.Bookmark, null) },
-                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                        modifier = Modifier.clickable(onClick = onOpenFavs),
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    )
-
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-
-                    ListItem(
-                        headlineContent = { Text("随机吸兽") },
-                        supportingContent = { Text("从今天流与探索图墙里随机抽一条") },
-                        leadingContent = { Icon(Icons.Filled.Shuffle, null) },
-                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                        modifier = Modifier.clickable(onClick = onOpenRandom),
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    )
-
-                    if (searchEnabled) {
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        ListItem(
-                            headlineContent = { Text("全文搜索") },
-                            supportingContent = { Text("本地索引：正文 / 作者 / 昵称") },
-                            leadingContent = { Icon(Icons.Filled.Search, null) },
-                            trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                            modifier = Modifier.clickable(onClick = onOpenSearch),
-                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        Text(
+                            "数据来自兽频道 fursuit.tv",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
                         )
                     }
-
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-
-                    ListItem(
-                        headlineContent = { Text("发帖热力图") },
-                        supportingContent = { Text("最近 52 周的产粮节奏") },
-                        leadingContent = { Icon(Icons.Filled.Timeline, null) },
-                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                        modifier = Modifier.clickable(onClick = onOpenHeat),
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    )
-
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-
-                    ListItem(
-                        headlineContent = { Text("设置") },
-                        supportingContent = { Text("个性化 · 缓存 · 扩展 · 关于") },
-                        leadingContent = { Icon(Icons.Filled.Settings, null) },
-                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                        modifier = Modifier.clickable(onClick = onOpenSettings),
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    )
                 }
             }
-        }
-
-        if (loggedIn) {
-            item("logout") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text("退出登录", color = MaterialTheme.colorScheme.error)
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.Logout,
-                                null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier.clickable {
-                            onLogout()
-                            onMessage("已退出登录")
-                        },
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    )
-                }
-            }
-        }
-
-        item("about") {
-            Column(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    "兽名片 · 第三方只读客户端",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "数据来自兽频道 fursuit.tv",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-            }
-        }
     }
 }
 
@@ -507,13 +509,15 @@ fun FavoritesScreen(
             StateBox(loading = false, error = null, empty = "还没有收藏任何兽兽")
             return@Column
         }
+        ListViewport {
         LazyColumn(
-            contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.m),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(list, key = { it.username }) { p ->
-                UserRow(p) { onOpen(p) }
-            }
+                    contentPadding = PaddingValues(top = Gap.s, bottom = Gap.m),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(list, key = { it.username }) { p ->
+                        UserRow(p) { onOpen(p) }
+                    }
+                }
         }
     }
 }

@@ -328,24 +328,23 @@ private fun NoticeTab(
             notices.isEmpty() -> StateBox(
                 text = if (onlyUnread) "没有未读通知" else "还没有通知",
             )
-
-            else -> LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(
-                    start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl,
-                ),
-                verticalArrangement = Arrangement.spacedBy(Gap.m),
-            ) {
-                items(notices, key = { it.id }) { n ->
-                    NoticeRow(n, onClick = { onOpen(n) })
-                }
-                if (moreBusy) {
-                    item("more") {
-                        Box(Modifier.fillMaxWidth().padding(Gap.m), Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else -> ListViewport {
+        LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                        verticalArrangement = Arrangement.spacedBy(Gap.m),
+                    ) {
+                        items(notices, key = { it.id }) { n ->
+                            NoticeRow(n, onClick = { onOpen(n) })
+                        }
+                        if (moreBusy) {
+                            item("more") {
+                                Box(Modifier.fillMaxWidth().padding(Gap.m), Alignment.Center) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                }
+                            }
                         }
                     }
-                }
             }
         }
     }
@@ -441,102 +440,102 @@ private fun ContactTab(
         loading -> StateBox(text = "正在拉取扩列申请…", busy = true)
         error != null -> StateBox(text = error, action = "重试" to onRetry)
         records.isEmpty() -> StateBox(text = "还没有人向你扩列。在别人的主页点「扩列」可以主动申请")
-        else -> LazyColumn(
-            contentPadding = PaddingValues(
-                start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Gap.m),
-        ) {
-            items(records, key = { it.uuid }) { r ->
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+        else -> ListViewport {
+        LazyColumn(
+                    contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                    verticalArrangement = Arrangement.spacedBy(Gap.m),
                 ) {
-                    Column(Modifier.padding(Pad.card)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(r.avatar, AvatarSize.row)
-                            Spacer(Modifier.width(Gap.m))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    r.displayName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.clickable(
-                                        enabled = r.username.isNotBlank(),
-                                    ) { onOpenProfile(r.username) },
-                                )
-                                Text(
-                                    buildString {
-                                        append("@")
-                                        append(r.username.ifBlank { "-" })
-                                        if (r.qq.isNotBlank()) {
-                                            append(" · QQ ")
-                                            append(r.qq)
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                r.statusLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (r.canApprove) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (r.flags.isNotEmpty()) {
-                            Spacer(Modifier.height(Gap.s))
-                            Text(
-                                r.flags.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                            )
-                        }
-                        if (relTime(r.requestedAt).isNotBlank()) {
-                            Spacer(Modifier.height(Gap.xs))
-                            Text(
-                                relTime(r.requestedAt),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (r.canApprove || r.canReject) {
-                            Spacer(Modifier.height(Gap.m))
-                            HorizontalDivider()
-                            Spacer(Modifier.height(Gap.s))
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(Gap.s, Alignment.End),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TextButton(
-                                    onClick = { onReject(r) },
-                                    enabled = busyUuid == null && r.canReject,
-                                ) { Text("拒绝") }
-                                FilledTonalButton(
-                                    onClick = { onApprove(r) },
-                                    enabled = busyUuid == null,
-                                ) {
-                                    if (busyUuid == r.uuid) {
-                                        CircularProgressIndicator(
-                                            Modifier.size(16.dp), strokeWidth = 2.dp,
+                    items(records, key = { it.uuid }) { r ->
+                        Card(
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(Pad.card)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Avatar(r.avatar, AvatarSize.row)
+                                    Spacer(Modifier.width(Gap.m))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            r.displayName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.clickable(
+                                                enabled = r.username.isNotBlank(),
+                                            ) { onOpenProfile(r.username) },
                                         )
-                                    } else {
-                                        Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
-                                        Spacer(Modifier.width(Gap.xs))
-                                        Text("同意")
+                                        Text(
+                                            buildString {
+                                                append("@")
+                                                append(r.username.ifBlank { "-" })
+                                                if (r.qq.isNotBlank()) {
+                                                    append(" · QQ ")
+                                                    append(r.qq)
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        r.statusLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (r.canApprove) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (r.flags.isNotEmpty()) {
+                                    Spacer(Modifier.height(Gap.s))
+                                    Text(
+                                        r.flags.joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                    )
+                                }
+                                if (relTime(r.requestedAt).isNotBlank()) {
+                                    Spacer(Modifier.height(Gap.xs))
+                                    Text(
+                                        relTime(r.requestedAt),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (r.canApprove || r.canReject) {
+                                    Spacer(Modifier.height(Gap.m))
+                                    HorizontalDivider()
+                                    Spacer(Modifier.height(Gap.s))
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(Gap.s, Alignment.End),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        TextButton(
+                                            onClick = { onReject(r) },
+                                            enabled = busyUuid == null && r.canReject,
+                                        ) { Text("拒绝") }
+                                        FilledTonalButton(
+                                            onClick = { onApprove(r) },
+                                            enabled = busyUuid == null,
+                                        ) {
+                                            if (busyUuid == r.uuid) {
+                                                CircularProgressIndicator(
+                                                    Modifier.size(16.dp), strokeWidth = 2.dp,
+                                                )
+                                            } else {
+                                                Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
+                                                Spacer(Modifier.width(Gap.xs))
+                                                Text("同意")
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
         }
     }
 }

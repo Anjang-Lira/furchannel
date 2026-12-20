@@ -203,28 +203,30 @@ fun SearchScreen(
                     }
                 }
             } else {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(hits, key = { it.id }) { post ->
-                        PostCard(
-                            post = post,
-                            onClick = { rect -> onOpenPost(post, rect) },
-                            onAuthor = { onOpenProfile(post.user) },
-                        )
-                    }
-                    if (hits.isEmpty()) {
-                        item("empty") {
-                            Text(
-                                "没有命中。换个词，或者再抓一批。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 24.dp),
-                            )
+                ListViewport {
+        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(hits, key = { it.id }) { post ->
+                                PostCard(
+                                    post = post,
+                                    onClick = { rect -> onOpenPost(post, rect) },
+                                    onAuthor = { onOpenProfile(post.user) },
+                                )
+                            }
+                            if (hits.isEmpty()) {
+                                item("empty") {
+                                    Text(
+                                        "没有命中。换个词，或者再抓一批。",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 24.dp),
+                                    )
+                                }
+                            }
                         }
-                    }
                 }
             }
             Spacer(Modifier.width(0.dp))

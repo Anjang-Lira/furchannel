@@ -1,5 +1,9 @@
 package com.lira.furchannel.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +52,33 @@ object Pad {
 
     /** 列表行上下内边距 */
     val rowV = Gap.m
+}
+
+/**
+ * 列表视口的形状：只给上边两角，下边直通屏幕底。
+ * 列表左右内缩到卡片宽度之后，20dp 正好落在卡片两个上角，
+ * 内容往上滑到这条线时，切口两端跟着圆角收进去，而不是被一刀切平。
+ */
+val ViewportShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+
+/**
+ * 所有「卡片流」列表的统一外壳：先按 Pad.screen 内缩，再按 ViewportShape 裁切。
+ * 现在搜藏、好友动态、兽聚、收藏、名片柜这些页面共用同一套切口，
+ * 别再把内缩写进各自的 contentPadding —— 裁切加在铺满全屏的列表上是看不见圆角的。
+ */
+@Composable
+internal fun ListViewport(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .padding(horizontal = Pad.screen)
+            .clip(ViewportShape),
+    ) {
+        content()
+    }
 }
 
 /** 头像尺寸档位：列表 40、卡片 48、页头 64、主页大图 84 */
