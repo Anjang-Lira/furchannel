@@ -199,6 +199,7 @@ fun TileMapView(
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
     val accent = MaterialTheme.colorScheme.primary
     val mine = MaterialTheme.colorScheme.secondary
+    val bubbleTint = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
     val groupTint = MaterialTheme.colorScheme.tertiary
 
@@ -341,7 +342,7 @@ fun TileMapView(
             // 城市气泡簇：圆越大 = 该城市聚合到的人越多，中间白字是人数
             if (clusters.isNotEmpty()) {
                 val maxCount = clusters.maxOf { it.count }.coerceAtLeast(1)
-                val bubble = MaterialTheme.colorScheme.primary
+                val bubble = bubbleTint
                 val numPaint = android.graphics.Paint().apply {
                     isAntiAlias = true
                     color = android.graphics.Color.WHITE
