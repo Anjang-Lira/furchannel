@@ -129,12 +129,14 @@ fun HeatmapScreen(
         val stats = remember(days) { statsOf(days) }
         val today = remember { LocalDate.now() }
 
+        // 统计与图表同样走外侧的圆角视口：往上滚的时候从顶栏下沿的 20dp 圆角里收进去
+        ListViewport(Modifier.weight(1f)) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp),
         ) {
             /* 统计四格 */
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
                 StatCell("总条目", "${stats.total}", Modifier.weight(1f))
@@ -150,7 +152,7 @@ fun HeatmapScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(vertical = 14.dp)) {
                     Text(
@@ -202,7 +204,7 @@ fun HeatmapScreen(
             Spacer(Modifier.height(12.dp))
 
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
                 if (hasMore) {
@@ -235,9 +237,10 @@ fun HeatmapScreen(
                     error ?: "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
+        }
         }
     }
 }
