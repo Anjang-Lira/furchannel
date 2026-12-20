@@ -29,8 +29,8 @@ android {
         // Pixel Watch 2 出厂是 Wear OS 4（API 33），下限放到 30 兼容更多表
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-wear"
+        versionCode = 2
+        versionName = "0.2.0-wear"
 
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
         val vdpSecret = System.getenv("VDP_APP_SECRET") ?: ""
@@ -92,6 +92,11 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Wear OS 原生 MD3：ScalingLazyColumn / TimeText / PositionIndicator / 52dp 圆形按钮
+    // 全是这一套提供的，自己手搓永远不像系统应用
+    implementation("androidx.wear.compose:compose-material3:1.7.2")
+    implementation("androidx.wear.compose:compose-foundation:1.7.2")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
