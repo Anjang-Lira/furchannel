@@ -159,13 +159,13 @@ private suspend fun shareImage(ctx: Context, bmp: Bitmap): String? = withContext
 
 /** 首页顶部的「我的名片」入口：只在登录且拿到自己的档案时出现。 */
 @Composable
-fun MyBadgeEntry(me: Profile, onClick: () -> Unit) {
+fun MyBadgeEntry(me: Profile, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),

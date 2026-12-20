@@ -2,9 +2,11 @@ package com.lira.furchannel.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.stickyHeader
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -42,7 +44,7 @@ import kotlinx.coroutines.launch
  * 首页：手机版单列信息流（Google Discover 的形态）。
  * 一张帖子一张卡，图固定 4:3，文案 16sp，卡片之间 12dp。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TodayScreen(
     api: FurApi,
@@ -304,18 +306,35 @@ fun TodayScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                // 左右边距改由每个条目自己加：常驻名片要能整条铺满，底色才能挡住下面滑过的内容
+                contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                verticalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
                 me?.let { self ->
-                    item("badge") { MyBadgeEntry(self, onOpenBadge) }
+                    // 常驻：名片钉在顶部，卡片本身保持圆角，滑上来的帖子从它下面经过
+                    stickyHeader(key = "badge") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.background),
+                        ) {
+                            MyBadgeEntry(
+                                me = self,
+                                onClick = onOpenBadge,
+                                modifier = Modifier.padding(horizontal = Pad.screen),
+                            )
+                            Spacer(Modifier.height(Gap.m))
+                        }
+                    }
                 }
                 items(posts, key = { it.id }) { post ->
-                    PostCard(
-                        post = post,
-                        onClick = { origin -> onOpenPost(post, origin) },
-                        onAuthor = { onOpenProfile(post.user) },
-                    )
+                    Box(Modifier.padding(horizontal = Pad.screen)) {
+                        PostCard(
+                            post = post,
+                            onClick = { origin -> onOpenPost(post, origin) },
+                            onAuthor = { onOpenProfile(post.user) },
+                        )
+                    }
                 }
             }
         }
