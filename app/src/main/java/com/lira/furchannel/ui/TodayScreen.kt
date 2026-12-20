@@ -47,6 +47,7 @@ import com.lira.furchannel.data.toPost
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 
 /**
@@ -105,7 +106,13 @@ fun TodayScreen(
                 .orEmpty()
         } else emptyMap()
 
-        val webCards = webJob?.await()
+        // 网页版首屏最坏要二十来秒（14s 等首卡 + 两次滚动 + 6s 提取）。
+        // 不能拿它当首屏门槛：最多等 3.5 秒，超时就先上接口数据，其余让它自己取消。
+        val webCards = webJob?.let { job ->
+            val got = withTimeoutOrNull(3_500) { job.await() }
+            job.cancel()
+            got
+        }
         val webPosts = webCards?.map { it.toPost() }.orEmpty()
 
         publicFeed
@@ -592,13 +599,20 @@ private fun SkeletonCard(index: Int) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (index % 2 == 0) 1.4f else 1f)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(fill),
-            )
+            // 图区跟真卡片同一个高度上限：真卡 460dp 封顶，骨架也封顶，
+            // 否则大窗口下单张占位比后续内容高一截，数据一到整页会往上蹿一下
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val maxH = 460.dp
+                val minRatio = maxWidth / maxH
+                val base = if (index % 2 == 0) 1.4f else 1f
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(base.coerceAtLeast(minRatio))
+                        .clip(MaterialTheme.shapes.large)
+                        .background(fill),
+                )
+            }
             Spacer(Modifier.height(12.dp))
             Box(
                 Modifier
