@@ -261,10 +261,17 @@ fun BadgeScreen(
             )
         },
     ) { pad ->
-        Column(
+        // 大屏上名牌不能铺满整块画布：限宽后居中，读起来才像一张卡
+        Box(
             Modifier
                 .padding(pad)
-                .fillMaxSize()
+                .fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        Column(
+            Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -277,7 +284,7 @@ fun BadgeScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    Modifier.padding(20.dp),
+                    Modifier.fillMaxWidth().padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     AvatarBubble(me, 88.dp)
@@ -399,6 +406,7 @@ fun BadgeScreen(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
             Spacer(Modifier.height(24.dp))
+        }
         }
     }
 }
