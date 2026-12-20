@@ -15,8 +15,8 @@ android {
         applicationId = "com.lira.furchannel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 73
-        versionName = "0.42.0-early"
+        versionCode = 74
+        versionName = "0.43.0-early"
 
         // 开放平台凭据：CI 用 Repository secret 注入，绝不写进仓库
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
@@ -86,4 +86,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
+
+    // 二维码生成：纯 JVM 实现，不引入任何原生/网络依赖
+    implementation("com.google.zxing:core:3.5.3")
 }

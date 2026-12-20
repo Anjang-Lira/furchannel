@@ -56,6 +56,9 @@ fun TodayScreen(
     webFeed: WebFeed? = null,
     /** 外部要求刷新（比如刚发完一条），值一变就重拉 */
     refreshKey: Int = 0,
+    /** 自己的档案。非空才在顶部给「我的名片」入口 */
+    me: Profile? = null,
+    onOpenBadge: () -> Unit = {},
 ) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -222,6 +225,8 @@ fun TodayScreen(
                 }
             }
         }
+
+        me?.let { MyBadgeEntry(it, onOpenBadge) }
 
         refreshError?.let { msg ->
             Surface(

@@ -77,6 +77,8 @@ private sealed interface Overlay {
     data object Search : Overlay
     /** 扩展：云端档案（浏览足迹 / 名片夹 / 权益） */
     data object Cloud : Overlay
+    /** 扩展：我的名片（名牌 + 二维码 + 链接） */
+    data object Badge : Overlay
     /** 扩展：社交（通知中心 + 扩列） */
     data object Social : Overlay
 }
@@ -239,6 +241,8 @@ fun AppRoot(
                     onCompose = openCompose,
                     webFeed = webFeed,
                     refreshKey = feedVersion,
+                    me = me.takeIf { loggedIn },
+                    onOpenBadge = { stack.add(Overlay.Badge) },
                 )
 
                 Dest.GATHER -> GatheringScreen(
@@ -302,6 +306,15 @@ fun AppRoot(
                     pawAllowed = pawEnabled,
                     shareAllowed = pawEnabled,
                 )
+
+                Overlay.Badge -> {
+                    val self = me
+                    if (self == null) popOverlay() else BadgeScreen(
+                        me = self,
+                        onBack = { popOverlay() },
+                        onMessage = { message = it },
+                    )
+                }
 
                 Overlay.Social -> SocialScreen(
                     api = api,
