@@ -307,7 +307,24 @@ fun AppRoot(
                     loggedIn = loggedIn,
                     onBack = { popOverlay() },
                     onLogin = { showLogin = true },
-                    onOpenPost = { id -> stack.add(Overlay.Post(TodayPost(id = id), null)) },
+                    // 通知只带 today_uuid，先给一个空壳，详情页会按 id 重新拉真实内容
+                    onOpenPost = { id ->
+                        stack.add(
+                            Overlay.Post(
+                                TodayPost(
+                                    id = id,
+                                    text = "",
+                                    images = emptyList(),
+                                    user = Profile(),
+                                    likes = 0,
+                                    comments = 0,
+                                    views = 0,
+                                    date = null,
+                                ),
+                                null,
+                            ),
+                        )
+                    },
                     onOpenProfile = { u ->
                         stack.add(Overlay.User(u, Profile(username = u)))
                     },

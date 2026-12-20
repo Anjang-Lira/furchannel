@@ -137,6 +137,33 @@ fun DetailScreen(
             Modifier.fillMaxSize().padding(padding),
             contentAlignment = Alignment.TopCenter,
         ) {
+        // 扩列结果对话框：必须在 @Composable 作用域里，不能写在 LazyColumn 的 scope 里
+            if (contactOk != null) {
+                val r = contactOk!!
+                AlertDialog(
+                    onDismissRequest = { contactOk = null },
+                    title = { Text("扩列成功") },
+                    text = {
+                        Text(
+                            if (r.qq.isNotBlank())
+                                "已和 ${p.displayName} 互换联系方式：QQ ${r.qq}"
+                            else r.message.ifBlank { "申请已发出，等对方同意" },
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { contactOk = null }) { Text("知道了") }
+                    },
+                    dismissButton = {
+                        if (r.qq.isNotBlank()) {
+                            TextButton(onClick = {
+                                clip.setText(AnnotatedString(r.qq))
+                                contactOk = null
+                            }) { Text("复制 QQ") }
+                        }
+                    },
+                )
+            }
+
         LazyColumn(
             modifier = Modifier.widthIn(max = 1120.dp).fillMaxSize(),
             contentPadding = PaddingValues(bottom = Gap.xl),
@@ -362,32 +389,6 @@ fun DetailScreen(
                         }
                     }
                 }
-            }
-
-            if (contactOk != null) {
-                val r = contactOk!!
-                AlertDialog(
-                    onDismissRequest = { contactOk = null },
-                    title = { Text("扩列成功") },
-                    text = {
-                        Text(
-                            if (r.qq.isNotBlank())
-                                "已和 ${p.displayName} 互换联系方式：QQ ${r.qq}"
-                            else r.message.ifBlank { "申请已发出，等对方同意" },
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { contactOk = null }) { Text("知道了") }
-                    },
-                    dismissButton = {
-                        if (r.qq.isNotBlank()) {
-                            TextButton(onClick = {
-                                clip.setText(AnnotatedString(r.qq))
-                                contactOk = null
-                            }) { Text("复制 QQ") }
-                        }
-                    },
-                )
             }
 
             /* ---------- 网页版补充（API 没给的字段从网页读） ---------- */
