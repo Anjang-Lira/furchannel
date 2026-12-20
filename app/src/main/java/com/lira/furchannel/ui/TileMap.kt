@@ -340,11 +340,12 @@ fun TileMapView(
                 val sy = ((tileWorldY(g.lat, tileZ) - cwy) * scale + hPx / 2).toFloat()
                 if (sx < -40f || sy < -40f || sx > wPx + 40f || sy > hPx + 40f) return@forEach
                 val c = Offset(sx, sy)
-                if (g.accurate != null && g.accurate > 500.0) {
-                    drawCircle(accent.copy(alpha = 0.20f), radius = 13.dp.toPx(), center = c)
+                val extra = (kotlin.math.min(g.weight, 40) * 0.18f).dp
+                if (g.weight > 0) {
+                    drawCircle(accent.copy(alpha = 0.18f), radius = (8.dp + extra), center = c)
                 }
                 drawCircle(Color.White, radius = 7.dp.toPx(), center = c)
-                drawCircle(accent, radius = 5.dp.toPx(), center = c)
+                drawCircle(accent, radius = (5.dp + extra), center = c)
             }
 
             // 你自己的位置

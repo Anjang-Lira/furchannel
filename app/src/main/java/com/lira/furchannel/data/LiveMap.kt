@@ -22,6 +22,8 @@ data class MapPoint(
     val title: String,
     val subtitle: String,
     val accurate: Double? = null,
+    /** 聚合权重：同一城市记录到的兽兽数，0 表示不聚合 */
+    val weight: Int = 0,
 )
 
 object LiveMapParser {

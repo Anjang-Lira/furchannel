@@ -125,6 +125,7 @@ fun NearbyScreen(
     var mapZoom by remember { mutableStateOf(4f) }
     var mapCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var picked by remember { mutableStateOf<MapPoint?>(null) }
+    var heat by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var rawMode by remember { mutableStateOf(false) }
     var probeRows by remember {
@@ -237,6 +238,26 @@ fun NearbyScreen(
         list = found.values.sortedBy { it.distanceKm }
         if (list.isEmpty() && err == null) err = null
         loading = false
+    }
+
+    // 城市聚合：把公开资料里出现的所在地，按兽聚城市名数一遍（纯公开信息，不涉及任何位置共享）
+    LaunchedEffect(list.size) {
+        if (list.isEmpty() || heat.isNotEmpty()) return@LaunchedEffect
+        val locs = ArrayList<String>()
+        runCatching { api.exploreFeed(24) }.getOrNull()
+            ?.forEach { p -> p.user.location?.takeIf { it.isNotBlank() }?.let { locs += it } }
+        runCatching { api.todayFeed(16) }.getOrNull()
+            ?.forEach { p -> p.user.location?.takeIf { it.isNotBlank() }?.let { locs += it } }
+        if (locs.isEmpty()) return@LaunchedEffect
+        val counts = HashMap<String, Int>()
+        list.forEach { g ->
+            val city = g.city.trim().removeSuffix("市")
+            if (city.isNotBlank()) {
+                val hit = locs.count { it.contains(city) }
+                if (hit > 0) counts[g.city.trim()] = hit
+            }
+        }
+        heat = counts
     }
 
     if (showLocRationale) {
@@ -370,6 +391,7 @@ fun NearbyScreen(
                     MapPoint(
                         it.lat, it.lng, it.title,
                         listOfNotNull(it.city, it.eventDate.take(10)).joinToString(" · "),
+                        weight = heat[it.city.trim()] ?: 0,
                     )
                 },
                 myPos = coords,
@@ -1059,8 +1081,8 @@ private fun MapTab(
                 Spacer(Modifier.height(Gap.xs))
             }
             Text(
-                "图上只有公开兽聚和你自己的位置。用户实时点位在官方端是群组内端到端加密的，" +
-                    "服务端都解不开，第三方客户端更拿不到 —— 详见「群组」页。",
+                "蓝点是公开兽聚（点越大 = 该城市在公开资料里记录到的兽兽越多）；土黄点是你。" +
+                    "个人实时点位在官方端是群组内端到端加密的，服务端都解不开，所以这里没有别人的实时坐标。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
