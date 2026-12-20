@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
@@ -18,9 +19,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -315,50 +313,25 @@ fun TodayScreen(
             }
         }
 
-        val listState = rememberLazyListState()
-        // 卡片被推到顶线时不再「切开」，而是整张压扁：top 顶在线上，底边保持原位，
-        // 比例一直收到 0 —— 收到尽头就是一条带圆端点的线
-        val squeezes by remember(listState) {
-            derivedStateOf {
-                val info = listState.layoutInfo
-                val vp = info.viewportStartOffset
-                val m = HashMap<Any, Pair<Float, Float>>()
-                info.visibleItemsInfo.forEach { v ->
-                    val rel = v.offset - vp
-                    if (rel < 0 && v.size > 0) {
-                        val scale = ((v.size + rel).toFloat() / v.size).coerceIn(0f, 1f)
-                        m[v.key as Any] = scale to (-rel).toFloat()
-                    }
-                }
-                m
-            }
-        }
-
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { scope.launch { load(true) } },
             modifier = Modifier.weight(1f),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                // 左右边距改由每个条目自己加：名片要能整条铺满
-                contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
-                verticalArrangement = Arrangement.spacedBy(Gap.m),
+            // 视口按卡片宽度内缩、顶边给 20dp 圆角：内容滑到这条线时，
+            // 切口两端顺着卡片圆角收进去，而不是被一刀切平
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = Pad.screen)
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
             ) {
-                items(posts, key = { it.id }) { post ->
-                    val sq = squeezes[post.id]
-                    Box(
-                        Modifier
-                            .padding(horizontal = Pad.screen)
-                            .graphicsLayer {
-                                if (sq != null) {
-                                    transformOrigin = TransformOrigin(0f, 0f)
-                                    scaleY = sq.first
-                                    translationY = sq.second
-                                }
-                            },
-                    ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+                    verticalArrangement = Arrangement.spacedBy(Gap.m),
+                ) {
+                    items(posts, key = { it.id }) { post ->
                         PostCard(
                             post = post,
                             onClick = { origin -> onOpenPost(post, origin) },
