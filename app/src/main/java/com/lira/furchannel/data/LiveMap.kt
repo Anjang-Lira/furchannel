@@ -26,6 +26,8 @@ data class MapPoint(
     val weight: Int = 0,
     /** true = 位置共享群组点位（不是兽聚） */
     val isGroup: Boolean = false,
+    /** 头像点用：群组成员标记 */
+    val avatar: String? = null,
 )
 
 object LiveMapParser {
@@ -141,6 +143,8 @@ data class LmLoc(
     val granularity: String,
     val lat: Double? = null,
     val lng: Double? = null,
+    val avatar: String? = null,
+    val userId: String = "",
 )
 
 data class LmGroup(
@@ -258,11 +262,13 @@ object LiveMapList {
             fun str(vararg ks: String) = ks.firstNotNullOfOrNull { k ->
                 (o[k] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
             }
-            val name = str("nickname", "username", "display_name", "user_id") ?: "成员"
-            val city = str("location_city", "city", "location_text", "location_district") ?: ""
+            val name = str("nickname", "username", "display_name") ?: str("user_id") ?: "成员"
+            val city = str("location_city", "city", "location_text", "location_district", "province") ?: ""
             val gran = str("granularity", "share_granularity", "location_visibility", "visibility") ?: ""
+            val avatar = str("avatar_url", "avatar", "avatarUrl")
+            val uid = str("user_id", "username", "id") ?: ""
             val p = LiveMapParser.pointOf(o)
-            LmLoc(name, city, gran, p?.first, p?.second)
+            LmLoc(name, city, gran, p?.first, p?.second, avatar, uid)
         }
     }
 

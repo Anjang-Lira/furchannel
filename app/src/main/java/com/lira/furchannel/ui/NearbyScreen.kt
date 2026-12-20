@@ -62,6 +62,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -138,6 +139,10 @@ fun NearbyScreen(
         mutableStateOf<List<Triple<String, String, Int>>>(emptyList())
     }
     var memberRows by remember { mutableStateOf<List<LmLoc>>(emptyList()) }
+    var mapGroups by remember { mutableStateOf<List<LmGroup>>(emptyList()) }
+    var entered by remember { mutableStateOf<LmGroup?>(null) }
+    var memberPins by remember { mutableStateOf<List<MapPoint>>(emptyList()) }
+    var memStatus by remember { mutableStateOf("未加载") }
     val clusters = remember(memberRows) {
         memberRows
             .filter { it.city.isNotBlank() }
@@ -343,6 +348,74 @@ fun NearbyScreen(
         groupPins = found.values.toList()
     }
 
+    // 地图页的「位置共享群组」入口
+    LaunchedEffect(loggedIn) {
+        if (!loggedIn) return@LaunchedEffect
+        val r = runCatching { api.liveProbe("/api/live-map/groups") }.getOrDefault(-1 to "")
+        if (r.first in 200..299) mapGroups = LiveMapList.groups(r.second)
+    }
+
+    // 进群后按当前视野/缩放拉点位：放大一次就再拉一次，和官方「慢慢显示更多头像」一个逻辑
+    LaunchedEffect(entered?.uuid, mapZoom, mapCenter) {
+        val g = entered ?: return@LaunchedEffect
+        memStatus = "加载中…"
+        kotlinx.coroutines.delay(320)
+        val uuid = g.uuid.ifBlank { g.id }
+        val c = mapCenter ?: (31.0 to 110.0)
+        val dLng = 360.0 / 2.0.pow(mapZoom.toDouble()) * 1.6
+        val dLat = dLng * 0.6
+        val z = mapZoom.roundToInt()
+        val paths = listOf(
+            "/api/live-map/locations?group_uuid=$uuid&zoom=$z",
+            "/api/live-map/locations?group_uuid=$uuid",
+            "/api/live-map/groups/$uuid/locations",
+            "/api/live-map/locations?group_uuid=$uuid" +
+                "&min_lat=${"%.4f".format(c.first - dLat)}&max_lat=${"%.4f".format(c.first + dLat)}" +
+                "&min_lng=${"%.4f".format(c.second - dLng)}&max_lng=${"%.4f".format(c.second + dLng)}",
+            "/api/live-map/locations?lat=${"%.4f".format(c.first)}&lng=${"%.4f".format(c.second)}" +
+                "&radius=20000&group_uuid=$uuid",
+        )
+        val acc = LinkedHashMap<String, MapPoint>()
+        var src = ""
+        var shown = 0
+        paths.forEach { path ->
+            val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
+            if (r.first in 200..299) {
+                val ls = LiveMapList.locations(r.second)
+                if (ls.isNotEmpty()) {
+                    shown += ls.size
+                    if (src.isBlank()) src = path.substringBefore('?')
+                    ls.forEach { l ->
+                        val key = (l.userId.ifBlank { l.name }) + "@" + (l.lat ?: 0.0) + "," + (l.lng ?: 0.0)
+                        if (acc.containsKey(key)) return@forEach
+                        val pt = when {
+                            l.lat != null && l.lng != null -> MapPoint(
+                                l.lat, l.lng, l.name,
+                                listOfNotNull(l.city.ifBlank { null }, l.granularity.ifBlank { null })
+                                    .joinToString(" · "),
+                                isGroup = true, avatar = l.avatar,
+                            )
+                            l.city.isNotBlank() -> CityIndex.find(l.city)?.let { city ->
+                                MapPoint(
+                                    city.lat, city.lng, l.name,
+                                    listOfNotNull(l.city, "城市粒度").joinToString(" · "),
+                                    isGroup = true, avatar = l.avatar,
+                                )
+                            }
+                            else -> null
+                        }
+                        if (pt != null) acc[key] = pt
+                    }
+                }
+            }
+        }
+        memberPins = acc.values.toList()
+        memStatus = when {
+            acc.isEmpty() -> "接口没回点位（$shown 条原始记录）"
+            else -> "点位来自 $src · ${acc.size} 个"
+        }
+    }
+
     // 城市聚合：把公开资料里出现的所在地，按兽聚城市名数一遍（纯公开信息，不涉及任何位置共享）
     LaunchedEffect(list.size) {
         if (list.isEmpty() || heat.isNotEmpty()) return@LaunchedEffect
@@ -496,12 +569,21 @@ fun NearbyScreen(
                         listOfNotNull(it.city, it.eventDate.take(10)).joinToString(" · "),
                         weight = heat[it.city.trim()] ?: 0,
                     )
-                } + groupPins,
+                } + groupPins + memberPins,
                 myPos = coords,
                 selected = picked,
                 onSelect = { picked = it },
                 groupCount = groupPins.size,
                 clusters = clusters,
+                mapGroups = mapGroups,
+                entered = entered,
+                onEnter = { g ->
+                    entered = g
+                    mapCenter = 31.0 to 110.0
+                    mapZoom = 4.2f
+                },
+                onExit = { entered = null },
+                memStatus = memStatus,
             )
         }
 
@@ -1208,6 +1290,11 @@ private fun MapTab(
     onSelect: (MapPoint?) -> Unit,
     groupCount: Int,
     clusters: List<CityCluster>,
+    mapGroups: List<LmGroup>,
+    entered: LmGroup?,
+    onEnter: (LmGroup) -> Unit,
+    onExit: () -> Unit,
+    memStatus: String,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -1243,6 +1330,59 @@ private fun MapTab(
             )
         }
 
+        Column(Modifier.fillMaxWidth().padding(horizontal = Pad.screen)) {
+            if (entered == null) {
+                if (mapGroups.isNotEmpty()) {
+                    Text(
+                        "位置共享群组",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    mapGroups.forEach { g ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { onEnter(g) }
+                                .padding(vertical = 8.dp, horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(g.name, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "${g.memberCount} 人",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Text(
+                        "点进去才加载这个群的点位，和你截图里官方的操作一致。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(entered.name, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "${entered.memberCount} 人 · $memStatus",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = onExit) { Text("退出") }
+                }
+            }
+            Spacer(Modifier.height(Gap.xs))
+        }
         Column(Modifier.fillMaxWidth().padding(Pad.screen)) {
             val p = selected
             if (p != null) {
