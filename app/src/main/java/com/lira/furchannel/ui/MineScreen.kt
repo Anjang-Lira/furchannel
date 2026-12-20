@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Timeline
@@ -47,6 +48,9 @@ fun MineScreen(
     onOpenRandom: () -> Unit,
     onOpenHeat: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** 「全文搜索」扩展：打开后才在这里出现入口 */
+    searchEnabled: Boolean = false,
+    onOpenSearch: () -> Unit = {},
     onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -223,6 +227,18 @@ fun MineScreen(
                         modifier = Modifier.clickable(onClick = onOpenRandom),
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     )
+
+                    if (searchEnabled) {
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        ListItem(
+                            headlineContent = { Text("全文搜索") },
+                            supportingContent = { Text("本地索引：正文 / 作者 / 昵称") },
+                            leadingContent = { Icon(Icons.Filled.Search, null) },
+                            trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                            modifier = Modifier.clickable(onClick = onOpenSearch),
+                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        )
+                    }
 
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 

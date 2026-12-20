@@ -127,6 +127,26 @@ fun TodayScreen(
                 }
             }
 
+        // 缺头像的（多为网页独有）先用公开用户接口补 —— 匿名就能读，不依赖登录
+        if (publicFeed.isSuccess) {
+            val noAvatar = posts.filter { it.user.avatar.isNullOrBlank() && it.user.username.isNotBlank() }
+            if (noAvatar.isNotEmpty()) {
+                launch {
+                    val fixed = noAvatar.mapNotNull { p ->
+                        runCatching { api.user(p.user.username) }.getOrNull()?.let { prof ->
+                            p.user.username to (prof.avatar ?: p.user.avatar)
+                        }
+                    }.filter { it.second != null }.toMap()
+                    if (fixed.isNotEmpty()) {
+                        posts = posts.map { p ->
+                            val a = fixed[p.user.username] ?: return@map p
+                            p.copy(user = p.user.copy(avatar = a))
+                        }
+                    }
+                }
+            }
+        }
+
         // 网页独有的帖子没有头像、也没有图片比例：按 id/uuid 回查一次详情补齐（最多 8 条）
         if (publicFeed.isSuccess) {
             val need = posts.filter { it.user.avatar.isNullOrBlank() && it.id.isNotBlank() }

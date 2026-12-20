@@ -132,7 +132,8 @@ class FurApi(private val ctx: Context) {
      */
     suspend fun user(idOrName: String): Profile {
         val key = java.net.URLEncoder.encode(idOrName, "UTF-8")
-        val root = get("/api/users/$key", auth = true)
+        // 这个接口匿名也能读（已实测），没登录时不必强行带 token，否则直接 401
+        val root = get("/api/users/$key", auth = token != null)
         val u = root["user"]?.let { (it as? JsonObject) }
             ?: throw ApiException("没有找到这只兽兽")
         return Parser.profile(u)
@@ -203,8 +204,18 @@ class FurApi(private val ctx: Context) {
     /** 用指定 token 校验并返回当前账号；失败抛异常。用于登录页判定"真的登上了" */
     suspend fun me(tokenOverride: String? = null): Profile {
         val root = get("/api/auth/me", auth = true, bearer = tokenOverride)
-        val u = root["user"]?.let { it as? JsonObject } ?: root
-        return Parser.profile(u)
+        // 外壳可能是 {user:{}} / {data:{user:{}}} / {data:{}}，三种都认
+        val data = root["data"].obj()
+        val u = root["user"].obj() ?: data?.get("user").obj() ?: data ?: root
+        val p = Parser.profile(u)
+        // 头像缺失时用公开用户接口补一次（匿名可读），否则「我的」只能显示占位
+        if (p.avatar.isNullOrBlank() && p.username.isNotBlank()) {
+            val fixed = runCatching { user(p.username) }.getOrNull()
+            if (fixed?.avatar != null) {
+                return p.copy(avatar = fixed.avatar, nickname = p.nickname.ifBlank { fixed.nickname })
+            }
+        }
+        return p
     }
 
     /** 外部浏览器 OAuth 回跳后，用授权码换 token */

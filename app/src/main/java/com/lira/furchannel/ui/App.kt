@@ -262,6 +262,8 @@ fun AppRoot(
                     onOpenRandom = { stack.add(Overlay.Random) },
                     onOpenHeat = { stack.add(Overlay.Heat) },
                     onOpenSettings = { stack.add(Overlay.Settings) },
+                    searchEnabled = searchEnabled,
+                    onOpenSearch = { stack.add(Overlay.Search) },
                     onMessage = { message = it },
                 )
             }

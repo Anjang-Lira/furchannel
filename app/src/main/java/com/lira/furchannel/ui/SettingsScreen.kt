@@ -480,8 +480,8 @@ private fun ExtrasPage(
                     headlineContent = { Text("全文搜索") },
                     supportingContent = {
                         Text(
-                            if (searchEnabled) "本地索引：把网页版今天的卡片存进 SQLite，按正文/作者/昵称检索"
-                            else "打开后可把网页版今天存成本地索引，换官方没有的全局搜索",
+                            if (searchEnabled) "已开启：入口在「我的」页。本地索引，按正文/作者/昵称检索"
+                            else "打开后「我的」页出现全文搜索入口：抓网页版今天存成本地索引",
                         )
                     },
                     leadingContent = { Icon(Icons.Filled.Search, null) },
@@ -490,17 +490,6 @@ private fun ExtrasPage(
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
-                if (searchEnabled) {
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    ListItem(
-                        headlineContent = { Text("打开搜索") },
-                        supportingContent = { Text("手动抓取一批，抓得越多能搜到的越多") },
-                        leadingContent = { Icon(Icons.Filled.Search, null) },
-                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                        modifier = Modifier.clickable(onClick = onOpenSearch),
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text("评论") },
