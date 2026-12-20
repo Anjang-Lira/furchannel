@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,6 +45,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -105,6 +109,12 @@ fun NearbyScreen(
     var err by remember { mutableStateOf<String?>(null) }
     var probe by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var probing by remember { mutableStateOf(false) }
+    var mapZoom by remember { mutableStateOf(4f) }
+    var mapCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var picked by remember { mutableStateOf<NearbyGathering?>(null) }
+    var probeRows by remember {
+        mutableStateOf<List<Triple<String, String, Pair<Int, String>>>>(emptyList())
+    }
     // 系统权限框之前先自己讲清楚：用途、发到哪、拒绝会怎样
     var showLocRationale by remember { mutableStateOf(false) }
 
@@ -279,9 +289,23 @@ fun NearbyScreen(
 
         PrimaryTabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("附近兽聚") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("官方能力对照") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("地图") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("能力对照") })
         }
         Spacer(Modifier.height(Gap.xs))
+
+        if (tab == 1) {
+            MapTab(
+                center = mapCenter ?: (coords ?: NANNING),
+                zoom = mapZoom,
+                onZoom = { mapZoom = it },
+                onCenter = { mapCenter = it },
+                list = list,
+                myPos = coords,
+                selected = picked,
+                onSelect = { picked = it },
+            )
+        }
 
         if (tab == 0) {
             LazyColumn(
@@ -409,7 +433,7 @@ fun NearbyScreen(
                     }
                 }
             }
-        } else {
+        } else if (tab == 2) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = Pad.screen),
@@ -426,24 +450,31 @@ fun NearbyScreen(
                     ),
                 ) {
                     Column(Modifier.padding(Pad.card)) {
-                        Text("试一下 live-map", style = MaterialTheme.typography.titleSmall)
+                        Text("批量诊断 live-map", style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(Gap.xs))
                         Text(
                             if (loggedIn) {
-                                "带上你自己的令牌请求 /api/live-map/groups，服务端回什么就显示什么。"
+                                "带你自己的令牌依次请求下面这些路径，服务端回什么就显示什么。没有任何一条会写数据。"
                             } else {
-                                "未登录时它是 401「未提供认证令牌」；登录后可以试试你自己的令牌有没有这项能力。"
+                                "未登录时一律 401「未提供认证令牌」。登录后再跑一次，就知道你的令牌能不能读这些数据。"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(Gap.m))
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
-                                if (probing) return@OutlinedButton
+                                if (probing) return@FilledTonalButton
                                 probing = true
+                                probeRows = emptyList()
                                 scope.launch {
-                                    probe = api.liveProbe("/api/live-map/groups")
+                                    val acc = ArrayList<Triple<String, String, Pair<Int, String>>>()
+                                    PROBE_PATHS.forEach { (label, path) ->
+                                        val r = runCatching { api.liveProbe(path) }
+                                            .getOrDefault(-1 to "请求本身失败")
+                                        acc += Triple(label, path, r)
+                                        probeRows = acc.toList()
+                                    }
                                     probing = false
                                 }
                             },
@@ -452,23 +483,48 @@ fun NearbyScreen(
                             if (probing) {
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             } else {
-                                Text("请求一次")
+                                Text("开始诊断（${PROBE_PATHS.size} 条）")
                             }
                         }
-                        probe?.let { (code, body) ->
+                        if (probeRows.isNotEmpty()) {
                             Spacer(Modifier.height(Gap.m))
-                            Text(
-                                "HTTP $code",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (code in 200..299) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.error,
-                            )
-                            Spacer(Modifier.height(Gap.xs))
-                            Text(
-                                body.take(600).ifBlank { "(空响应)" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            probeRows.forEach { (label, path, res) ->
+                                val (code, body) = res
+                                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            path,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (body.isNotBlank()) {
+                                            Text(
+                                                body.take(120).replace("\n", " "),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        if (code < 0) "失败" else "HTTP $code",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = when {
+                                            code in 200..299 -> MaterialTheme.colorScheme.primary
+                                            code < 0 -> MaterialTheme.colorScheme.error
+                                            code == 401 || code == 403 -> MaterialTheme.colorScheme.error
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(start = Gap.s),
+                                    )
+                                }
+                                HorizontalDivider(
+                                    Modifier.padding(vertical = 2.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                )
+                            }
                         }
                     }
                 }
@@ -479,6 +535,24 @@ fun NearbyScreen(
 }
 
 /* ---------------- 免责声明门槛 ---------------- */
+
+/**
+ * 诊断用的只读路径。全部是 GET，不写任何数据；列在这里是为了让结果可复现，
+ * 而不是靠我在聊天里转述。
+ */
+private val PROBE_PATHS = listOf(
+    "地图数据" to "/api/map",
+    "附近群组" to "/api/live-map/groups",
+    "群组邀请" to "/api/live-map/groups/invites/x",
+    "位置点" to "/api/live-map/locations",
+    "附近的人" to "/api/live-map/users/search?q=a",
+    "共享记录" to "/api/live-map/direct/shares",
+    "地图设置" to "/api/live-map/settings",
+    "顺缘雷达" to "/api/radar/serendipity",
+)
+
+/** 没有定位时的默认中心：南宁 */
+private val NANNING = 22.8170 to 108.3665
 
 /** 改这个数字等于重新要求同意一次 */
 private const val NEARBY_ACK_VERSION = 1
@@ -647,9 +721,11 @@ private fun GatheringCard(g: NearbyGathering, onClick: () -> Unit) {
 @Composable
 private fun CapabilityTable() {
     val rows = listOf(
-        Triple("附近兽聚", "GET /api/gatherings/nearby", "可用"),
+        Triple("附近兽聚", "GET /api/gatherings/nearby（服务端忽略坐标与半径）", "可用"),
+        Triple("地图底图", "OpenStreetMap 公开瓦片", "可用"),
         Triple("附近群组", "/api/live-map/groups", "需官方请求签名"),
         Triple("附近的人", "/api/live-map/users/search", "需官方请求签名"),
+        Triple("全世界用户坐标", "/api/map + /live-map/locations", "未验证，下方自测"),
         Triple("雷达", "/api/radar/v2/*", "需 FurBeacon 硬件证明"),
         Triple("共鸣", "BLE 本地发现", "需原生蓝牙协议"),
         Triple("精确定位共享", "/live-map/precision/direct/start", "故意不做"),
@@ -689,6 +765,7 @@ private fun CapabilityTable() {
                         style = MaterialTheme.typography.labelMedium,
                         color = when {
                             state == "可用" -> MaterialTheme.colorScheme.primary
+                            state.startsWith("未验证") -> MaterialTheme.colorScheme.tertiary
                             state == "故意不做" -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -758,4 +835,85 @@ private fun fmtKm(km: Double): String = when {
     km < 1 -> "${(km * 1000).toInt()} 米"
     km < 100 -> String.format("%.1f 公里", km)
     else -> "${km.toInt()} 公里"
+}
+
+
+/* ---------------- 地图（实验） ---------------- */
+
+@Composable
+private fun MapTab(
+    center: Pair<Double, Double>,
+    zoom: Float,
+    onZoom: (Float) -> Unit,
+    onCenter: (Pair<Double, Double>) -> Unit,
+    list: List<NearbyGathering>,
+    myPos: Pair<Double, Double>?,
+    selected: NearbyGathering?,
+    onSelect: (NearbyGathering?) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Pad.screen, vertical = Gap.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "OpenStreetMap 底图 · 只画本客户端真拿得到的点",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { onZoom(2f) }) { Text("世界") }
+            TextButton(onClick = { onZoom(4f) }) { Text("国内") }
+            TextButton(onClick = { onZoom(11f) }) { Text("看近") }
+        }
+
+        Box(
+            Modifier.fillMaxWidth().weight(1f)
+                .padding(horizontal = Pad.screen)
+                .clip(RoundedCornerShape(14.dp)),
+        ) {
+            TileMapView(
+                center = center,
+                zoom = zoom,
+                markers = list,
+                myPos = myPos,
+                onPan = { dx, dy -> onCenter(panCenter(center, zoom, dx, dy)) },
+                onZoom = onZoom,
+                onMarkerClick = { onSelect(it) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        Column(Modifier.fillMaxWidth().padding(Pad.screen)) {
+            val g = selected
+            if (g != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(g.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            listOfNotNull(
+                                g.city.takeIf { it.isNotBlank() },
+                                g.eventDate.take(10).takeIf { it.isNotBlank() },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { onSelect(null) }) { Text("关闭") }
+                }
+                Spacer(Modifier.height(Gap.xs))
+            }
+            Text(
+                if (myPos == null) {
+                    "蓝点是你的位置（未授权时用城市参考点代替）；土黄点是你自己。" +
+                        "官方地图上那些全世界用户的点，来自 /api/live-map，服务端不放行这里就没有，去「能力对照」页可以实测。"
+                } else {
+                    "蓝点是官方公开兽聚点位，土黄点是你。别人的位置数据不在本客户端里 —— 那需要 /api/live-map 放行，去「能力对照」页实测。"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
