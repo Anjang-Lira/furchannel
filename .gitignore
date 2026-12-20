@@ -10,3 +10,9 @@ build/
 *.log
 *.apk
 *.aab
+
+# 第三方侦察产物一律不进仓库（官方 APK、解包目录、strings 输出）
+apk_inspect/
+official.apk
+*.so
+strings-*.txt
