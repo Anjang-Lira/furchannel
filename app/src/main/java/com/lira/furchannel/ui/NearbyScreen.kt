@@ -418,6 +418,7 @@ fun NearbyScreen(
                 myPos = coords,
                 selected = picked,
                 onSelect = { picked = it },
+                groupCount = groupPins.size,
             )
         }
 
@@ -1118,6 +1119,7 @@ private fun MapTab(
     myPos: Pair<Double, Double>?,
     selected: MapPoint?,
     onSelect: (MapPoint?) -> Unit,
+    groupCount: Int,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -1177,8 +1179,8 @@ private fun MapTab(
                 Spacer(Modifier.height(Gap.xs))
             }
             Text(
-                if (groupPins.isNotEmpty()) {
-                    "蓝点 = 公开兽聚（越大 = 该城市记录到的兽兽越多）；带光晕的是 ${groupPins.size} 个带坐标的位置共享群组；土黄点是你。" +
+                if (groupCount > 0) {
+                    "蓝点 = 公开兽聚（越大 = 该城市记录到的兽兽越多）；带光晕的是 $groupCount 个带坐标的位置共享群组；土黄点是你。" +
                         "群组成员的实时位置仍是端到端加密，进群才由官方客户端本地解密，本客户端不解。"
                 } else {
                     "蓝点是公开兽聚（点越大 = 该城市在公开资料里记录到的兽兽越多）；土黄点是你。" +
