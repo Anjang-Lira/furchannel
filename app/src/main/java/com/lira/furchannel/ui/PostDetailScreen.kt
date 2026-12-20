@@ -340,16 +340,17 @@ private fun FitImage(
     if (url.isNullOrBlank()) return
     BoxWithConstraints(modifier) {
         val h = (maxWidth / ratio).coerceAtMost(maxHeight)
-        val w = h * ratio
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        // 必须铺满再裁：ContentScale.Fit 会在框内留白，图片自身的直角就露出来了
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth().height(h),
+        ) {
             AsyncImage(
                 model = url,
                 contentDescription = null,
-                modifier = Modifier
-                    .width(w)
-                    .height(h)
-                    .clip(MaterialTheme.shapes.medium),
-                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
             )
         }
     }

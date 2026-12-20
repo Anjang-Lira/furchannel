@@ -175,7 +175,12 @@ fun DetailScreen(
                     // 不然在 1120dp 的列里会变成一条细带
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val bannerH = (maxWidth / 4.2f).coerceIn(150.dp, 260.dp)
-                    Box(Modifier.fillMaxWidth().height(bannerH)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(bannerH)
+                            .clip(MaterialTheme.shapes.large),
+                    ) {
                         if (!p.banner.isNullOrBlank()) {
                             AsyncImage(
                                 model = p.banner,

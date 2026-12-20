@@ -146,7 +146,7 @@ fun RandomScreen(
                                     model = current.images.first(),
                                     contentDescription = null,
                                     modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit,
+                                    contentScale = ContentScale.Crop,
                                 )
                             }
                         }
