@@ -9,6 +9,13 @@ import android.location.LocationManager
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import com.lira.furchannel.data.LiveMapParser
+import com.lira.furchannel.data.MapPoint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -110,7 +117,11 @@ fun NearbyScreen(
     var probing by remember { mutableStateOf(false) }
     var mapZoom by remember { mutableStateOf(4f) }
     var mapCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    var picked by remember { mutableStateOf<NearbyGathering?>(null) }
+    var picked by remember { mutableStateOf<MapPoint?>(null) }
+    var mapSource by remember { mutableStateOf(0) }
+    var liveRaw by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var liveLoading by remember { mutableStateOf(false) }
+    var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var probeRows by remember {
         mutableStateOf<List<Triple<String, String, Pair<Int, String>>>>(emptyList())
     }
@@ -221,6 +232,16 @@ fun NearbyScreen(
         loading = false
     }
 
+    LaunchedEffect(mapSource, loggedIn) {
+        if (mapSource == 0 || !loggedIn) return@LaunchedEffect
+        if (liveRaw.containsKey(mapSource)) return@LaunchedEffect
+        liveLoading = true
+        val path = LIVE_PATHS[mapSource]
+        val raw = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "请求失败")
+        liveRaw = liveRaw + (mapSource to (if (raw.first in 200..299) raw.second else ""))
+        liveLoading = false
+    }
+
     if (showLocRationale) {
         AlertDialog(
             onDismissRequest = { showLocRationale = false },
@@ -278,6 +299,33 @@ fun NearbyScreen(
         )
     }
 
+    rawDialog?.let { (path, body) ->
+        val clip = LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { rawDialog = null },
+            title = { Text(path, style = MaterialTheme.typography.titleSmall) },
+            text = {
+                SelectionContainer {
+                    Column(
+                        Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            body,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { clip.setText(AnnotatedString(body)) }) { Text("复制全部") }
+            },
+            dismissButton = {
+                TextButton(onClick = { rawDialog = null }) { Text("关闭") }
+            },
+        )
+    }
+
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         OverlayTopBar(
             title = "附近（实验）",
@@ -297,13 +345,37 @@ fun NearbyScreen(
         Spacer(Modifier.height(Gap.xs))
 
         if (tab == 1) {
+            val livePoints = when (mapSource) {
+                1 -> LiveMapParser.groups(liveRaw[1].orEmpty())
+                2 -> LiveMapParser.users(liveRaw[2].orEmpty())
+                else -> emptyList()
+            }
+            val gatheringPins = list.map {
+                MapPoint(it.lat, it.lng, it.title, listOfNotNull(it.city, it.eventDate.take(10)).joinToString(" · "))
+            }
+            val pins = if (mapSource == 0) gatheringPins else livePoints
             MapTab(
                 center = mapCenter ?: (coords ?: NANNING),
                 zoom = mapZoom,
                 onZoom = { mapZoom = it },
                 onCenter = { mapCenter = it },
-                list = list,
+                pins = pins,
                 myPos = coords,
+                source = mapSource,
+                onSource = { mapSource = it; picked = null },
+                loading = liveLoading,
+                note = when (mapSource) {
+                    0 -> "蓝点是官方公开兽聚点位。"
+                    1 -> if (livePoints.isEmpty()) "拿到了群组列表但没有坐标字段，点「原始 JSON」看看服务端到底给了什么。"
+                    else "蓝点是位置共享群组，共 ${livePoints.size} 个带坐标。"
+                    else -> if (livePoints.isEmpty()) "这个搜索接口没有返回坐标，点「原始 JSON」核对字段。"
+                    else "蓝点是匹配到的用户里的 ${livePoints.size} 个带坐标。"
+                },
+                rawPath = if (mapSource == 0) null else LIVE_PATHS[mapSource],
+                onRaw = {
+                    val path = LIVE_PATHS[mapSource]
+                    rawDialog = path to (liveRaw[mapSource] ?: "(还没取到)")
+                },
                 selected = picked,
                 onSelect = { picked = it },
             )
@@ -615,6 +687,13 @@ private val PROBE_PATHS = listOf(
     "顺缘雷达" to "/api/radar/serendipity",
 )
 
+/** 地图的三个点位来源：0 = 公开兽聚（匿名），1/2 = live-map 只读（需登录） */
+private val LIVE_PATHS = listOf(
+    "",
+    "/api/live-map/groups",
+    "/api/live-map/users/search?q=a",
+)
+
 /** 没有定位时的默认中心：南宁 */
 private val NANNING = 22.8170 to 108.3665
 
@@ -910,18 +989,24 @@ private fun MapTab(
     zoom: Float,
     onZoom: (Float) -> Unit,
     onCenter: (Pair<Double, Double>) -> Unit,
-    list: List<NearbyGathering>,
+    pins: List<MapPoint>,
     myPos: Pair<Double, Double>?,
-    selected: NearbyGathering?,
-    onSelect: (NearbyGathering?) -> Unit,
+    source: Int,
+    onSource: (Int) -> Unit,
+    loading: Boolean,
+    note: String,
+    rawPath: String?,
+    onRaw: () -> Unit,
+    selected: MapPoint?,
+    onSelect: (MapPoint?) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Pad.screen, vertical = Gap.xs),
+            Modifier.fillMaxWidth().padding(horizontal = Pad.screen),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "OpenStreetMap 底图 · 只画本客户端真拿得到的点",
+                "OpenStreetMap · WGS-84",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -931,6 +1016,29 @@ private fun MapTab(
             TextButton(onClick = { onZoom(11f) }) { Text("看近") }
         }
 
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Pad.screen),
+            horizontalArrangement = Arrangement.spacedBy(Gap.s),
+        ) {
+            FilterChip(
+                selected = source == 0,
+                onClick = { onSource(0) },
+                label = { Text("兽聚 ${if (source == 0) pins.size else ""}".trim()) },
+            )
+            FilterChip(
+                selected = source == 1,
+                onClick = { onSource(1) },
+                label = { Text("位置群组") },
+            )
+            FilterChip(
+                selected = source == 2,
+                onClick = { onSource(2) },
+                label = { Text("用户") },
+            )
+        }
+
+        Spacer(Modifier.height(Gap.xs))
+
         Box(
             Modifier.fillMaxWidth().weight(1f)
                 .padding(horizontal = Pad.screen)
@@ -939,28 +1047,37 @@ private fun MapTab(
             TileMapView(
                 center = center,
                 zoom = zoom,
-                markers = list,
+                markers = pins,
                 myPos = myPos,
                 onPan = { dx, dy -> onCenter(panCenter(center, zoom, dx, dy)) },
                 onZoom = onZoom,
                 onMarkerClick = { onSelect(it) },
                 modifier = Modifier.fillMaxSize(),
             )
+            if (loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                }
+            }
         }
 
         Column(Modifier.fillMaxWidth().padding(Pad.screen)) {
-            val g = selected
-            if (g != null) {
+            val p = selected
+            if (p != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(g.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                        Spacer(Modifier.height(2.dp))
+                        Text(p.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                        if (p.subtitle.isNotBlank()) {
+                            Text(
+                                p.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
                         Text(
-                            listOfNotNull(
-                                g.city.takeIf { it.isNotBlank() },
-                                g.eventDate.take(10).takeIf { it.isNotBlank() },
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
+                            "%.4f, %.4f".format(p.lat, p.lng),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -968,16 +1085,17 @@ private fun MapTab(
                 }
                 Spacer(Modifier.height(Gap.xs))
             }
-            Text(
-                if (myPos == null) {
-                    "蓝点是官方公开兽聚点位，土黄点是你（没授权定位就没有土黄点，地图以城市参考点为中心）。" +
-                        "官方地图上那些全世界用户的坐标点来自 /api/live-map，服务端不放行这里就没有，去「能力对照」实测。"
-                } else {
-                    "蓝点是官方公开兽聚点位，土黄点是你。别人的位置数据不在本客户端里 —— 那需要 /api/live-map 放行，去「能力对照」页实测。"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (rawPath != null) {
+                    TextButton(onClick = onRaw) { Text("原始 JSON") }
+                }
+            }
         }
     }
 }

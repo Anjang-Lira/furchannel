@@ -42,7 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.lira.furchannel.data.NearbyGathering
+import com.lira.furchannel.data.MapPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -174,11 +174,11 @@ private class TileFetcher(ctx: Context) {
 fun TileMapView(
     center: Pair<Double, Double>,
     zoom: Float,
-    markers: List<NearbyGathering>,
+    markers: List<MapPoint>,
     myPos: Pair<Double, Double>?,
     onPan: (Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
-    onMarkerClick: (NearbyGathering) -> Unit,
+    onMarkerClick: (MapPoint) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -259,7 +259,7 @@ fun TileMapView(
                 .pointerInput(markers, center, zoom) {
                     detectTapGestures { tap ->
                         val hitR = with(density) { 26.dp.toPx() }
-                        var best: NearbyGathering? = null
+                        var best: MapPoint? = null
                         var bestD = Float.MAX_VALUE
                         markers.forEach { g ->
                             val sx = ((tileWorldX(g.lng, tileZ) - cwx) * scale + wPx / 2).toFloat()
@@ -340,8 +340,8 @@ fun TileMapView(
                 val sy = ((tileWorldY(g.lat, tileZ) - cwy) * scale + hPx / 2).toFloat()
                 if (sx < -40f || sy < -40f || sx > wPx + 40f || sy > hPx + 40f) return@forEach
                 val c = Offset(sx, sy)
-                if (g.coop) {
-                    drawCircle(accent.copy(alpha = 0.22f), radius = 13.dp.toPx(), center = c)
+                if (g.accurate != null && g.accurate > 500.0) {
+                    drawCircle(accent.copy(alpha = 0.20f), radius = 13.dp.toPx(), center = c)
                 }
                 drawCircle(Color.White, radius = 7.dp.toPx(), center = c)
                 drawCircle(accent, radius = 5.dp.toPx(), center = c)
