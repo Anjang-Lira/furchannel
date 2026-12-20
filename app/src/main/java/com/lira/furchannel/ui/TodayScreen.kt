@@ -1,12 +1,6 @@
 package com.lira.furchannel.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -534,30 +528,25 @@ internal fun niceDate(s: String?): String? {
 }
 
 /**
- * 首屏骨架：形状、内边距、圆角都跟真卡片一致。
- * 整块只用一个 graphicsLayer 做呼吸，脉冲值在 draw 阶段读，不产生每帧重组。
+ * 首屏骨架：形状、内边距、圆角跟真卡片一致，图区用固定高度。
+ *
+ * 两点刻意为之：
+ * 一是图区不靠 aspectRatio 推算 —— 在 Column 里可用高度不足时它会按高度反算宽度，
+ * 把占位块撑出 14dp 内边距，看起来像一张顶格的大图；
+ * 二是整块不做无限脉冲 —— 持续重绘两大块色块，在桌面窗口上就是掉帧源。
+ * 只留两屏以内的量，数据到了直接换，不多画一帧。
  */
 @Composable
 private fun SkeletonFeed() {
-    val pulse = rememberInfiniteTransition(label = "skeleton")
-    val a by pulse.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.9f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "skeletonAlpha",
-    )
     ListViewport {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(top = Gap.s)
-                .graphicsLayer { alpha = if (Motion.enabled) a else 0.6f },
+                .padding(top = Gap.s),
             verticalArrangement = Arrangement.spacedBy(Gap.m),
         ) {
-            repeat(3) { i -> SkeletonCard(i) }
+            SkeletonCard(0)
+            SkeletonCard(1)
         }
     }
 }
@@ -599,20 +588,13 @@ private fun SkeletonCard(index: Int) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            // 图区跟真卡片同一个高度上限：真卡 460dp 封顶，骨架也封顶，
-            // 否则大窗口下单张占位比后续内容高一截，数据一到整页会往上蹿一下
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val maxH = 460.dp
-                val minRatio = maxWidth / maxH
-                val base = if (index % 2 == 0) 1.4f else 1f
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(base.coerceAtLeast(minRatio))
-                        .clip(MaterialTheme.shapes.large)
-                        .background(fill),
-                )
-            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(if (index == 0) 300.dp else 260.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(fill),
+            )
             Spacer(Modifier.height(12.dp))
             Box(
                 Modifier
