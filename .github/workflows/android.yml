@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, wear ]
   pull_request:
   workflow_dispatch:
 
@@ -54,7 +54,7 @@ jobs:
           import pathlib, re, sys
           pat = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u2665\u2666]')
           bad = []
-          for root in ('app/src/main/java', 'app/src/main/res'):
+          for root in ('app/src/main/java', 'app/src/main/res', 'wear/src/main/java', 'wear/src/main/res'):
               for f in pathlib.Path(root).rglob('*'):
                   if f.is_file() and f.suffix in ('.kt', '.xml', '.java'):
                       for i, line in enumerate(f.read_text(encoding='utf-8', errors='ignore').splitlines(), 1):
@@ -77,13 +77,17 @@ jobs:
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk furchannel-debug.apk
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk furchannel-debug.apk
+          cp wear/build/outputs/apk/debug/wear-debug.apk furchannel-wear-debug.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: FurCard-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            wear/build/outputs/apk/debug/*.apk
           retention-days: 30
 
       # 每次构建自动发一个 Release，方便直接拿公开下载直链
@@ -95,7 +99,9 @@ jobs:
           name: 兽名片 build ${{ github.run_number }}
           body: |
             自动构建（commit ${{ github.sha }}）
-            包名 com.lira.furchannel · debug 签名
-          files: furchannel-debug.apk
+            手机包名 com.lira.furchannel · 手表包名 com.lira.furchannel.wear · debug 签名
+          files: |
+            furchannel-debug.apk
+            furchannel-wear-debug.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

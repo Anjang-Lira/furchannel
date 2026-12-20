@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "FurCard"
 include(":app")
+include(":wear")

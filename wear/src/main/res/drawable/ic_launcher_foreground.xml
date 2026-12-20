@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用图标前景（108dp 画布，内容收在中心 66dp 安全区内）：
+  只有一个「卡片」符号 —— 直角方框 + 两行文字线，就是信息流里的一张卡。
+  四角都留出空白，不撑满画布；整张图是单层白色，
+  所以同一份文件也直接作为 monochrome 图层，让系统主题图标整体重着色。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 卡片外框：直角 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,31 h46 v46 h-46 z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="4.5" />
+
+    <!-- 第一行：粗一点，代表标题 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41,44 h26 v5 h-26 z" />
+
+    <!-- 第二行：短一点，代表正文 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41,57 h18 v4 h-18 z" />
+
+</vector>
