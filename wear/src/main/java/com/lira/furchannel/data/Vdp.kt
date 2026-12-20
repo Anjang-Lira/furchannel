@@ -1,7 +1,7 @@
 package com.lira.furchannel.data
 
 import android.content.Context
-import com.lira.furchannel.BuildConfig
+import com.lira.furchannel.wear.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

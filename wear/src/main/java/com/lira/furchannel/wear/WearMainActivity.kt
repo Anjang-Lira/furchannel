@@ -32,7 +32,10 @@ class WearMainActivity : ComponentActivity() {
 
         setContent {
             WearTheme {
-                val api = remember { FurApi(LocalContext.current) }
+                // LocalContext.current 是 composable 属性，必须先取出来再进 remember，
+                // 直接写在 remember 的 lambda 里会报「composable 调用不在 composable 上下文」
+                val ctx = LocalContext.current
+                val api = remember { FurApi(ctx.applicationContext) }
                 var page by remember { mutableStateOf<WearPage>(WearPage.Today) }
 
                 // 系统返回手势：只要不在首页，就退回今天
