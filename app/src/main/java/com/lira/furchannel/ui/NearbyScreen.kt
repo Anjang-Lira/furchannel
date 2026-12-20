@@ -380,9 +380,8 @@ fun NearbyScreen(
             GroupsTab(
                 api = api,
                 loggedIn = loggedIn,
-                onOpenUser = onOpenWeb,
+                onOpenProfile = onOpenWeb,
             )
-        }
         }
 
         if (tab == 0) {
