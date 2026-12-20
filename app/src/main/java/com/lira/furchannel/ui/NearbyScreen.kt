@@ -104,6 +104,8 @@ fun NearbyScreen(
     var err by remember { mutableStateOf<String?>(null) }
     var probe by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var probing by remember { mutableStateOf(false) }
+    // 系统权限框之前先自己讲清楚：用途、发到哪、拒绝会怎样
+    var showLocRationale by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -173,12 +175,13 @@ fun NearbyScreen(
         val granted = ContextCompat.checkSelfPermission(
             ctx, Manifest.permission.ACCESS_FINE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
-        if (granted) locateOnce() else permLauncher.launch(
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION,
-            ),
-        )
+        if (granted) {
+            // 已经授权过：不再打扰，直接取一次位置
+            locateOnce()
+        } else {
+            // 没授权：先弹我们自己的说明，用户点「继续」才去调系统权限框
+            showLocRationale = true
+        }
     }
 
     LaunchedEffect(coords, tick) {
@@ -203,6 +206,63 @@ fun NearbyScreen(
             }
             .onFailure { err = it.message ?: "拉取失败" }
         loading = false
+    }
+
+    if (showLocRationale) {
+        AlertDialog(
+            onDismissRequest = { showLocRationale = false },
+            title = { Text("为什么需要定位权限") },
+            text = {
+                Column {
+                    Text(
+                        "这个权限只服务于「附近」这一个功能，用途只有一件事：把你当前的经纬度当参数，去问官方接口附近有哪些兽聚，再在本地算距离。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(Gap.m))
+                    Text("它会做什么", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "· 只取一次位置（最近一次定位或单次定位，12 秒没结果就放弃）\n" +
+                            "· 坐标只作为请求参数发给 api.fursuit.tv，和你用官方 App 时一样\n" +
+                            "· 定了位就把那个更新监听立刻摘掉",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(Gap.s))
+                    Text("它不会做什么", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "· 不申请后台定位，App 退到后台不会再取位置\n" +
+                            "· 不持续追踪、不画轨迹、不记录历史位置\n" +
+                            "· 坐标不写进本地文件或偏好设置，退出就没了\n" +
+                            "· 不经过任何第三方服务器，也不用于广告或统计",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(Gap.s))
+                    Text(
+                        "拒绝也完全能用：下面给了南宁、广州、成都三个参考点，距离照样算，只是不准。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLocRationale = false
+                    permLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ),
+                    )
+                }) { Text("继续，去授权") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showLocRationale = false
+                    locHint = "没有授权，用城市参考点先看看"
+                }) { Text("用城市代替") }
+            },
+        )
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -260,7 +320,16 @@ fun NearbyScreen(
                                     Spacer(Modifier.width(Gap.xs))
                                     Text("使用我的位置")
                                 }
+                                TextButton(onClick = { showLocRationale = true }) {
+                                    Text("为什么要这个权限")
+                                }
                             }
+                            Spacer(Modifier.height(Gap.xs))
+                            Text(
+                                "只取一次前台位置，坐标只作为参数发给官方接口，不存本地、不上报第三方；拒绝也能用城市参考点。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             Spacer(Modifier.height(Gap.s))
                             Text(
                                 "没有定位权限时，用这些城市当参考点：",

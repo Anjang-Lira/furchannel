@@ -737,6 +737,32 @@ private fun AboutPage(
             }
         }
         item {
+            SectionCard("权限与数据", groupColor) {
+                Text(
+                    "本应用申请的权限只有下面这几条，申请时都会先说明用途：",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                InfoRow("INTERNET", "读取今天、探索、兽聚、账号等数据；装 App 时自动授予，不弹框")
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                InfoRow("ACCESS_NETWORK_STATE", "判断当前有没有网络，断网时退回本地缓存，不弹框")
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                InfoRow(
+                    "ACCESS_FINE / COARSE_LOCATION",
+                    "只有「附近（实验）」会申请：取一次前台位置，用来算兽聚距离；拒绝也能用城市参考点",
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                Text(
+                    "没有申请后台定位，所以 App 退到后台不会取位置；也没有申请蓝牙、通讯录、相册、读取应用列表和通知权限。" +
+                        "定位坐标不落盘，只作为参数发给 api.fursuit.tv。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+        item {
             SectionCard("链接", groupColor) {
                 ListItem(
                     headlineContent = { Text("兽频道网页版") },
