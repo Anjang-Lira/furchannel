@@ -63,7 +63,7 @@ class WebFeed(private val ctx: Context) {
      * 抓网页版 /today 首屏（顺着滚动多拿几张）。
      * 返回 null 表示没拿到（断网、被风控、结构变了），调用方回落到纯接口。
      */
-    suspend fun cards(limit: Int = 18): List<Card>? = withContext(Dispatchers.Main) {
+    suspend fun cards(limit: Int = 18, scrolls: Int = 2): List<Card>? = withContext(Dispatchers.Main) {
         val w = view ?: return@withContext null
         w.loadUrl(FurApi.SITE + "/today")
 
@@ -81,10 +81,10 @@ class WebFeed(private val ctx: Context) {
         }
         if (ready != true) return@withContext null
 
-        // 往下滚两屏，把懒加载的卡片也带上
-        repeat(2) {
+        // 往下滚若干屏，把懒加载的卡片也带上（索引功能会滚得更深）
+        repeat(scrolls.coerceIn(0, 20)) {
             w.evaluateJavascript("window.scrollTo(0, document.body.scrollHeight)", null)
-            kotlinx.coroutines.delay(1200)
+            kotlinx.coroutines.delay(1100)
         }
 
         val raw = CompletableDeferred<String?>()

@@ -20,10 +20,12 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.*
@@ -64,6 +66,9 @@ fun SettingsScreen(
     onOpenWeb: (String) -> Unit,
     onMessage: (String) -> Unit,
     webPostEnabled: Boolean = false,
+    searchEnabled: Boolean = false,
+    onToggleSearch: (Boolean) -> Unit = {},
+    onOpenSearch: () -> Unit = {},
     paletteEnabled: Boolean = false,
     palette: Palette = Palette.Amber,
     onPickPalette: (Palette) -> Unit = {},
@@ -136,6 +141,9 @@ fun SettingsScreen(
                 pawEnabled = pawEnabled,
                 paletteEnabled = paletteEnabled,
                 onTogglePalette = onTogglePalette,
+                searchEnabled = searchEnabled,
+                onToggleSearch = onToggleSearch,
+                onOpenSearch = onOpenSearch,
                 onTogglePaw = onTogglePaw,
                 onToggleWebPost = onToggleWebPost,
                 onOpenWebPost = onOpenWebPost,
@@ -404,6 +412,9 @@ private fun ExtrasPage(
     onTogglePaw: (Boolean) -> Unit = {},
     paletteEnabled: Boolean = false,
     onTogglePalette: (Boolean) -> Unit = {},
+    searchEnabled: Boolean = false,
+    onToggleSearch: (Boolean) -> Unit = {},
+    onOpenSearch: () -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit,
     onOpenWebPost: () -> Unit,
 ) {
@@ -464,6 +475,32 @@ private fun ExtrasPage(
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("全文搜索") },
+                    supportingContent = {
+                        Text(
+                            if (searchEnabled) "本地索引：把网页版今天的卡片存进 SQLite，按正文/作者/昵称检索"
+                            else "打开后可把网页版今天存成本地索引，换官方没有的全局搜索",
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.Search, null) },
+                    trailingContent = {
+                        Switch(checked = searchEnabled, onCheckedChange = onToggleSearch)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                if (searchEnabled) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ListItem(
+                        headlineContent = { Text("打开搜索") },
+                        supportingContent = { Text("手动抓取一批，抓得越多能搜到的越多") },
+                        leadingContent = { Icon(Icons.Filled.Search, null) },
+                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                        modifier = Modifier.clickable(onClick = onOpenSearch),
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text("评论") },

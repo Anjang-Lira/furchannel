@@ -41,6 +41,8 @@ class MainActivity : ComponentActivity() {
             }
             // 扩展开关：默认关闭，只在你打开后才注册入口
             var webPost by remember { mutableStateOf(prefs.getBoolean("ext_web_post", false)) }
+            // 全文搜索扩展：本地索引，默认关闭（会短暂渲染网页版）
+            var searchExt by remember { mutableStateOf(prefs.getBoolean("ext_search", false)) }
             // 全局配色扩展：Android 12 以下没有动态取色，靠预设方案兜住
             var paletteExt by remember {
                 mutableStateOf(prefs.getBoolean("ext_palette", android.os.Build.VERSION.SDK_INT < 31))
@@ -80,6 +82,11 @@ class MainActivity : ComponentActivity() {
                         onToggleWebPost = { on ->
                             webPost = on
                             prefs.edit().putBoolean("ext_web_post", on).apply()
+                        },
+                        searchEnabled = searchExt,
+                        onToggleSearch = { on ->
+                            searchExt = on
+                            prefs.edit().putBoolean("ext_search", on).apply()
                         },
                         paletteEnabled = paletteExt,
                         palette = palette,

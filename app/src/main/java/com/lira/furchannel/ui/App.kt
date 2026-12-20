@@ -73,6 +73,8 @@ private sealed interface Overlay {
     data object WebPost : Overlay
     /** 扩展：再编辑一条已经发出去的 Today */
     data class Edit(val post: TodayPost) : Overlay
+    /** 扩展：本地索引的全文搜索 */
+    data object Search : Overlay
 }
 
 @Composable
@@ -85,6 +87,8 @@ fun AppRoot(
     themeMode: String = "system",
     onThemeMode: (String) -> Unit = {},
     webPostEnabled: Boolean = false,
+    searchEnabled: Boolean = false,
+    onToggleSearch: (Boolean) -> Unit = {},
     paletteEnabled: Boolean = false,
     palette: Palette = Palette.Amber,
     onPickPalette: (Palette) -> Unit = {},
@@ -113,6 +117,7 @@ fun AppRoot(
     val probe = remember { WebProbe(ctx) }
     // 第二个数据源宿主：网页版今天的隐藏渲染器
     val webFeed = remember { com.lira.furchannel.data.WebFeed(ctx) }
+    val searchIndex = remember { com.lira.furchannel.data.SearchIndex(ctx) }
     DisposableEffect(Unit) {
         onDispose {
             probe.destroy()
@@ -301,6 +306,15 @@ fun AppRoot(
                     onOpenProfile = { p -> stack.add(Overlay.User(p.username.ifBlank { p.id }, p)) },
                 )
 
+                Overlay.Search -> SearchScreen(
+                    index = searchIndex,
+                    webFeed = webFeed,
+                    onBack = { popOverlay() },
+                    onOpenPost = openPost,
+                    onOpenProfile = { u -> stack.add(Overlay.User(u.username.ifBlank { u.id }, u)) },
+                    onMessage = { message = it },
+                )
+
                 Overlay.Heat -> HeatmapScreen(
                     api = api,
                     username = me?.username?.takeIf { it.isNotBlank() },
@@ -325,6 +339,9 @@ fun AppRoot(
                     webPostEnabled = webPostEnabled,
                     pawEnabled = pawEnabled,
                     onTogglePaw = onTogglePaw,
+                    searchEnabled = searchEnabled,
+                    onToggleSearch = onToggleSearch,
+                    onOpenSearch = { stack.add(Overlay.Search) },
                     paletteEnabled = paletteEnabled,
                     palette = palette,
                     onPickPalette = onPickPalette,
