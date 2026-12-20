@@ -66,9 +66,6 @@ fun MineScreen(
     socialEnabled: Boolean = false,
     onOpenSocial: () -> Unit = {},
     onToggleSocial: (Boolean) -> Unit = {},
-    /** 「附近」实验扩展 */
-    nearbyEnabled: Boolean = false,
-    onOpenNearby: () -> Unit = {},
     onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -225,43 +222,6 @@ fun MineScreen(
                                 modifier = Modifier.weight(1f),
                             ) { Text("收藏 $favCount") }
                         }
-                    }
-                }
-            }
-        }
-
-        /* ---------- 附近（置顶栏目，实验功能） ---------- */
-        if (loggedIn && nearbyEnabled) {
-            item("nearby") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenNearby),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(Pad.card),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Filled.NearMe, null, Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.tertiary,
-                        )
-                        Spacer(Modifier.width(Gap.m))
-                        Column(Modifier.weight(1f)) {
-                            Text("附近（实验）", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "公开兽聚点位 · 能力未官方支持，可能随时失效",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            Icons.Filled.ChevronRight, null, Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }

@@ -60,8 +60,6 @@ class MainActivity : ComponentActivity() {
             // 社交扩展：通知中心 + 扩列，默认关闭
             var socialExt by remember { mutableStateOf(prefs.getBoolean("ext_social", false)) }
             // 附近扩展：实验功能，默认关闭，读过的免责声明版本存在 prefs
-            var nearbyExt by remember { mutableStateOf(prefs.getBoolean("ext_nearby", false)) }
-            var nearbyAck by remember { mutableIntStateOf(prefs.getInt("ext_nearby_ack", 0)) }
             // Today 互动扩展：击爪（评论官方没有接口，见设置页说明）
             var extPaw by remember { mutableStateOf(prefs.getBoolean("ext_paw", true)) }
             val dark = when (themeMode) {
@@ -123,16 +121,6 @@ class MainActivity : ComponentActivity() {
                         onToggleSocial = { on ->
                             socialExt = on
                             prefs.edit().putBoolean("ext_social", on).apply()
-                        },
-                        nearbyEnabled = nearbyExt,
-                        onToggleNearby = { on ->
-                            nearbyExt = on
-                            prefs.edit().putBoolean("ext_nearby", on).apply()
-                        },
-                        nearbyAck = nearbyAck,
-                        onNearbyAck = {
-                            nearbyAck = 1
-                            prefs.edit().putInt("ext_nearby_ack", 1).apply()
                         },
                         paletteEnabled = paletteExt,
                         palette = palette,

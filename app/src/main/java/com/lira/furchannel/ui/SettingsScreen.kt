@@ -77,9 +77,6 @@ fun SettingsScreen(
     socialEnabled: Boolean = false,
     onToggleSocial: (Boolean) -> Unit = {},
     onOpenSocial: () -> Unit = {},
-    nearbyEnabled: Boolean = false,
-    onToggleNearby: (Boolean) -> Unit = {},
-    onOpenNearby: () -> Unit = {},
     paletteEnabled: Boolean = false,
     palette: Palette = Palette.Amber,
     onPickPalette: (Palette) -> Unit = {},
@@ -156,9 +153,6 @@ fun SettingsScreen(
                 socialEnabled = socialEnabled,
                 onToggleSocial = onToggleSocial,
                 onOpenSocial = onOpenSocial,
-                nearbyEnabled = nearbyEnabled,
-                onToggleNearby = onToggleNearby,
-                onOpenNearby = onOpenNearby,
                 onTogglePaw = onTogglePaw,
                 onToggleWebPost = onToggleWebPost,
                 onOpenWebPost = onOpenWebPost,
@@ -217,7 +211,7 @@ private fun RootPage(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text("扩展") },
-                    supportingContent = { Text("可开关的 Beta 扩展：发帖与编辑、互动、配色、搜索、云端档案、社交、附近（实验）") },
+                    supportingContent = { Text("可开关的 Beta 扩展：发帖与编辑、互动、配色、搜索、云端档案、社交") },
                     leadingContent = { Icon(Icons.Filled.Extension, null) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -435,9 +429,6 @@ private fun ExtrasPage(
     socialEnabled: Boolean = false,
     onToggleSocial: (Boolean) -> Unit = {},
     onOpenSocial: () -> Unit = {},
-    nearbyEnabled: Boolean = false,
-    onToggleNearby: (Boolean) -> Unit = {},
-    onOpenNearby: () -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit,
     onOpenWebPost: () -> Unit,
 ) {
@@ -550,29 +541,6 @@ private fun ExtrasPage(
                         }
                     },
                     modifier = Modifier.clickable { onOpenSocial() },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                ListItem(
-                    headlineContent = { Text("附近（实验）") },
-                    supportingContent = {
-                        Text(
-                            if (nearbyEnabled) {
-                                "已开启：「我的」页出现入口。只做公开兽聚点位；雷达、共鸣、附近的人都不实现，进页面先读免责声明"
-                            } else {
-                                "尝试性开发：拉公开兽聚点位并按距离排序。非官方功能，可能与官方条款冲突，自行决定是否开启"
-                            },
-                        )
-                    },
-                    leadingContent = { Icon(Icons.Filled.NearMe, null) },
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (nearbyEnabled) {
-                                TextButton(onClick = onOpenNearby) { Text("打开") }
-                            }
-                            Switch(checked = nearbyEnabled, onCheckedChange = onToggleNearby)
-                        }
-                    },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
@@ -750,7 +718,7 @@ private fun AboutPage(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 InfoRow(
                     "ACCESS_FINE / COARSE_LOCATION",
-                    "只有「附近（实验）」会申请：取一次前台位置，用来算兽聚距离；拒绝也能用城市参考点",
+                    "当前版本没有调用定位，也没有其它后台取位置的路径",
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 Text(
