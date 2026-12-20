@@ -55,12 +55,19 @@ class FurApi(private val ctx: Context) {
         runCatching { Json.parseToJsonElement(raw).jsonObject }
             .getOrElse { throw ApiException("返回内容无法解析") }
 
-    private suspend fun get(
+    /**
+     * 云端档案（足迹 / 名片夹 / 权益）统一走这里：直接用服务端原文，
+     * 由调用方决定怎么解析、怎么落地本地缓存 —— 这样「云端同步 + 本地缓存」是同一份数据。
+     */
+    suspend fun raw(path: String, auth: Boolean = true): String =
+        getRaw(path, auth = auth, bearer = null, noCache = true)
+
+    private suspend fun getRaw(
         path: String,
         auth: Boolean = false,
         bearer: String? = null,
         noCache: Boolean = false,
-    ): JsonObject {
+    ): String {
         val raw = try {
             withContext(Dispatchers.IO) {
                 val b = Request.Builder().url(BASE + path).get()
@@ -76,6 +83,7 @@ class FurApi(private val ctx: Context) {
                     if (!resp.isSuccessful) {
                         val hint = when (resp.code) {
                             401 -> "未登录或登录已失效"
+                            403 -> "当前登录没有这项权限"
                             404 -> "内容不存在"
                             429 -> "请求太频繁，稍后再试"
                             else -> "服务返回 ${resp.code}"
@@ -90,14 +98,21 @@ class FurApi(private val ctx: Context) {
             val cached = cache.get(path)
             if (cached != null) {
                 servedFromCache = true
-                return parseObject(cached)
+                return cached
             }
             throw ApiException("网络不可用，且没有离线缓存")
         }
         cache.put(path, raw)
         servedFromCache = false
-        return parseObject(raw)
+        return raw
     }
+
+    private suspend fun get(
+        path: String,
+        auth: Boolean = false,
+        bearer: String? = null,
+        noCache: Boolean = false,
+    ): JsonObject = parseObject(getRaw(path, auth, bearer, noCache))
 
     private suspend fun post(path: String, body: String): JsonObject =
         withContext(Dispatchers.IO) {

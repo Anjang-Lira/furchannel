@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(prefs.getBoolean("ext_palette", android.os.Build.VERSION.SDK_INT < 31))
             }
             var palette by remember { mutableStateOf(Palette.of(prefs.getString("palette", null))) }
+            // 云端档案扩展：足迹 / 名片夹 / 权益，服务端同步 + 本地缓存，默认关闭
+            var cloudExt by remember { mutableStateOf(prefs.getBoolean("ext_cloud", false)) }
             // Today 互动扩展：击爪（评论官方没有接口，见设置页说明）
             var extPaw by remember { mutableStateOf(prefs.getBoolean("ext_paw", true)) }
             val dark = when (themeMode) {
@@ -87,6 +89,11 @@ class MainActivity : ComponentActivity() {
                         onToggleSearch = { on ->
                             searchExt = on
                             prefs.edit().putBoolean("ext_search", on).apply()
+                        },
+                        cloudEnabled = cloudExt,
+                        onToggleCloud = { on ->
+                            cloudExt = on
+                            prefs.edit().putBoolean("ext_cloud", on).apply()
                         },
                         paletteEnabled = paletteExt,
                         palette = palette,

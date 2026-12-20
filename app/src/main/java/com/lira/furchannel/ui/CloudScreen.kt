@@ -1,0 +1,685 @@
+package com.lira.furchannel.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.lira.furchannel.data.*
+import kotlinx.coroutines.cancellation.CancellationException
+import kotlinx.serialization.json.JsonObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 扩展：云端档案 —— 浏览足迹 / 名片夹 / 权益中心。
+ *
+ * 三块都是服务端的数据（官方网页版同一套接口），不是本地自嗨：
+ *   GET /api/user/footprints?page=&limit=      浏览足迹
+ *   GET /api/user/footprints/stats             足迹统计
+ *   GET /api/cards?page=&limit=               名片夹
+ *   GET /api/users/me/benefits                等级与权益
+ * 每次进来先读本地缓存立刻出内容，再拉一次服务端覆盖（云端同步 + 本地缓存）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CloudScreen(
+    api: FurApi,
+    store: CloudStore,
+    loggedIn: Boolean,
+    onBack: () -> Unit,
+    onOpenProfile: (Profile) -> Unit,
+    onLogin: () -> Unit,
+    onMessage: (String) -> Unit = {},
+) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var fps by remember { mutableStateOf<List<Footprint>>(emptyList()) }
+    var fpsTotal by remember { mutableIntStateOf(0) }
+    var stats by remember { mutableStateOf(FootprintStats()) }
+    var cards by remember { mutableStateOf<List<CardItem>>(emptyList()) }
+    var cardTotal by remember { mutableIntStateOf(0) }
+    var benefits by remember { mutableStateOf<Benefits?>(null) }
+    var syncedAt by remember { mutableStateOf<Long?>(null) }
+    var fromCache by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+
+    // 先把上一次同步的原文解析出来，界面立刻有东西看
+    fun readCache() {
+        store.load("footprints")?.let { (raw, at) ->
+            parseRoot(raw)?.let { root ->
+                val (list, total) = Parser.footprints(root)
+                if (list.isNotEmpty()) {
+                    fps = list
+                    fpsTotal = total
+                    syncedAt = at
+                    fromCache = true
+                }
+            }
+        }
+        store.load("stats")?.let { (raw, _) ->
+            parseRoot(raw)?.let { stats = Parser.footprintStats(it) }
+        }
+        store.load("cards")?.let { (raw, at) ->
+            parseRoot(raw)?.let { root ->
+                val (list, total) = Parser.cards(root)
+                if (list.isNotEmpty()) {
+                    cards = list
+                    cardTotal = total
+                    syncedAt = maxOf(syncedAt ?: 0L, at)
+                    fromCache = true
+                }
+            }
+        }
+        store.load("benefits")?.let { (raw, _) ->
+            parseRoot(raw)?.let { benefits = Parser.benefits(it) }
+        }
+    }
+
+    suspend fun sync() {
+        loading = true
+        error = null
+        var ok = 0
+        var lastError: String? = null
+
+        suspend fun step(key: String, path: String, apply: (JsonObject) -> Unit) {
+            try {
+                val raw = api.raw(path)
+                val root = parseRoot(raw)
+                if (root == null) throw ApiException("返回内容无法解析")
+                store.save(key, raw)
+                apply(root)
+                ok++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e.message ?: "同步失败"
+            }
+        }
+
+        step("footprints", "/api/user/footprints?page=1&limit=20") { root ->
+            val (list, total) = Parser.footprints(root)
+            fps = list
+            fpsTotal = total
+        }
+        step("stats", "/api/user/footprints/stats") { root ->
+            stats = Parser.footprintStats(root)
+        }
+        step("cards", "/api/cards?page=1&limit=24") { root ->
+            val (list, total) = Parser.cards(root)
+            cards = list
+            cardTotal = total
+        }
+        step("benefits", "/api/users/me/benefits") { root ->
+            benefits = Parser.benefits(root) ?: benefits
+        }
+
+        if (ok > 0) {
+            syncedAt = System.currentTimeMillis()
+            fromCache = false
+        }
+        error = if (ok == 0) (lastError ?: "同步失败") else null
+        loading = false
+    }
+
+    LaunchedEffect(loggedIn, tick) {
+        if (!loggedIn) return@LaunchedEffect
+        readCache()
+        sync()
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
+                Text("云端档案", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    when {
+                        !loggedIn -> "登录后同步服务端的足迹与名片"
+                        syncedAt != null -> "同步于 " + fmtTime(syncedAt!!) +
+                            if (fromCache) " · 本地缓存" else " · 已是最新"
+                        loading -> "正在同步…"
+                        else -> "足迹 · 名片夹 · 权益"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = { tick++ },
+                enabled = loggedIn && !loading,
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Filled.Refresh, "同步")
+                }
+            }
+        }
+
+        if (!loggedIn) {
+            Column(
+                Modifier.fillMaxSize().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    "足迹、名片夹和权益都挂在你的账号上，登录后才能拉取",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onLogin) { Text("登录兽频道") }
+            }
+            return@Column
+        }
+
+        val tabs = listOf("足迹", "名片夹", "权益")
+        PrimaryTabRow(selectedTabIndex = tab) {
+            tabs.forEachIndexed { i, name ->
+                Tab(
+                    selected = tab == i,
+                    onClick = { tab = i },
+                    text = { Text(name) },
+                )
+            }
+        }
+
+        when (tab) {
+            0 -> FootprintTab(
+                list = fps,
+                total = fpsTotal,
+                stats = stats,
+                loading = loading && fps.isEmpty(),
+                error = error,
+                onRetry = { tick++ },
+                onOpenProfile = onOpenProfile,
+            )
+            1 -> CardsTab(
+                list = cards,
+                total = cardTotal,
+                loading = loading && cards.isEmpty(),
+                error = error,
+                onRetry = { tick++ },
+                onOpenProfile = onOpenProfile,
+            )
+            else -> BenefitsTab(
+                data = benefits,
+                loading = loading && benefits == null,
+                error = error,
+                onRetry = { tick++ },
+            )
+        }
+    }
+
+    if (error != null && (fps.isNotEmpty() || cards.isNotEmpty())) {
+        // 有缓存时错误不占满屏，用 snackbar 一样的提示行代替（由上层 message 显示）
+        LaunchedEffect(error) {
+            onMessage("同步失败，正在显示本地缓存：$error")
+        }
+    }
+}
+
+/* ---------------- 足迹 ---------------- */
+
+@Composable
+private fun FootprintTab(
+    list: List<Footprint>,
+    total: Int,
+    stats: FootprintStats,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    onOpenProfile: (Profile) -> Unit,
+) {
+    if (list.isEmpty()) {
+        StateBox(loading = loading, error = error, empty = "还没有浏览足迹", onRetry = onRetry)
+        return
+    }
+    val grouped = list.groupBy { it.day.ifBlank { "更早" } }
+    LazyColumn(
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item("stats") {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatCell("总足迹", (if (stats.total > 0) stats.total else total).toString(), Modifier.weight(1f))
+                    StatCell("今天", stats.today.toString(), Modifier.weight(1f))
+                    StatCell("最常访问", stats.most.firstOrNull()?.displayName ?: "—", Modifier.weight(1f))
+                }
+                if (stats.most.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(stats.most.take(8)) { _, f ->
+                            Row(
+                                Modifier
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable { onOpenProfile(f.asProfile()) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Avatar(f.avatar, 32.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        f.displayName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "访问 ${f.visitCount} 次",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        grouped.forEach { (day, rows) ->
+            item("d-$day") {
+                Text(
+                    dayLabel(day),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                )
+            }
+            itemsIndexed(rows) { i, f ->
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(f.asProfile()) },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(f.avatar, 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                f.displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "@" + f.username,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            if (f.visitCount > 1) "${f.visitCount} 次" else fmtDayTime(f.visitedAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        item("tail") {
+            Text(
+                "共 $total 条足迹 · 来自服务端，本地只留一份缓存",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/* ---------------- 名片夹 ---------------- */
+
+@Composable
+private fun CardsTab(
+    list: List<CardItem>,
+    total: Int,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    onOpenProfile: (Profile) -> Unit,
+) {
+    if (list.isEmpty()) {
+        StateBox(loading = loading, error = error, empty = "名片夹还是空的", onRetry = onRetry)
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item("head") {
+            Text(
+                "共 $total 张名片",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+        items(list, key = { it.id.ifBlank { it.username } }) { c ->
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+                modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(c.asProfile()) },
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Avatar(c.avatar, 48.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                c.displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (c.group.isNotBlank()) {
+                                Spacer(Modifier.width(6.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                ) {
+                                    Text(
+                                        c.group,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            "@" + c.username,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (c.notes.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                c.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ---------------- 权益 ---------------- */
+
+@Composable
+private fun BenefitsTab(
+    data: Benefits?,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+) {
+    if (data == null || data.level == 0) {
+        StateBox(loading = loading, error = error, empty = "服务端没有返回权益数据", onRetry = onRetry)
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item("level") {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Lv" + data.level,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                data.title.ifBlank { "Lv" + data.level },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                if (data.nextExp > 0) "${data.exp} / ${data.nextExp} EXP"
+                                else "${data.exp} EXP",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            (data.progress * 100).toInt().toString() + "%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        progress = { data.progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        if (data.current.isNotEmpty()) {
+            item("cur") {
+                BenefitBlock("当前等级权益", data.current)
+            }
+        }
+        if (data.next.isNotEmpty()) {
+            item("next") {
+                BenefitBlock("下一级权益", data.next)
+            }
+        }
+
+        if (data.tasks.isNotEmpty()) {
+            item("task-title") {
+                Text(
+                    "升级任务",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                )
+            }
+            itemsIndexed(data.tasks) { i, t ->
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, style = MaterialTheme.typography.titleSmall)
+                            if (t.desc.isNotBlank()) {
+                                Text(
+                                    t.desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (t.completed) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    null,
+                                    Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    if (t.claimed) "已领取" else "已完成",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            Text(
+                                "未完成",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item("tail") {
+            Text(
+                "等级、权益与任务都取自 /api/users/me/benefits；领取奖励需要网页版操作。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BenefitBlock(title: String, items: List<String>) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(8.dp))
+            items.forEach { line ->
+                Row(Modifier.padding(vertical = 3.dp)) {
+                    Text(
+                        "·",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(line, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+/* ---------------- 小工具 ---------------- */
+
+private fun Footprint.asProfile(): Profile = Profile(
+    id = userId,
+    username = username,
+    nickname = nickname,
+    avatar = avatar,
+)
+
+private fun CardItem.asProfile(): Profile = Profile(
+    id = userId,
+    username = username,
+    nickname = nickname,
+    avatar = avatar,
+)
+
+private fun fmtTime(ms: Long): String =
+    SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(ms))
+
+private fun fmtDayTime(raw: String): String {
+    if (raw.isBlank()) return ""
+    val t = raw.replace("T", " ")
+    return if (t.length >= 16) t.substring(11, 16) else t
+}
+
+private fun dayLabel(day: String): String {
+    if (day.isBlank()) return "更早"
+    return runCatching {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date())
+        val yesterday = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+            .format(Date(System.currentTimeMillis() - 86_400_000L))
+        when (day) {
+            today -> "今天"
+            yesterday -> "昨天"
+            else -> day
+        }
+    }.getOrDefault(day)
+}

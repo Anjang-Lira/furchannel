@@ -75,6 +75,8 @@ private sealed interface Overlay {
     data class Edit(val post: TodayPost) : Overlay
     /** 扩展：本地索引的全文搜索 */
     data object Search : Overlay
+    /** 扩展：云端档案（浏览足迹 / 名片夹 / 权益） */
+    data object Cloud : Overlay
 }
 
 @Composable
@@ -89,6 +91,8 @@ fun AppRoot(
     webPostEnabled: Boolean = false,
     searchEnabled: Boolean = false,
     onToggleSearch: (Boolean) -> Unit = {},
+    cloudEnabled: Boolean = false,
+    onToggleCloud: (Boolean) -> Unit = {},
     paletteEnabled: Boolean = false,
     palette: Palette = Palette.Amber,
     onPickPalette: (Palette) -> Unit = {},
@@ -118,6 +122,7 @@ fun AppRoot(
     // 第二个数据源宿主：网页版今天的隐藏渲染器
     val webFeed = remember { com.lira.furchannel.data.WebFeed(ctx) }
     val searchIndex = remember { com.lira.furchannel.data.SearchIndex(ctx) }
+    val cloudStore = remember { com.lira.furchannel.data.CloudStore(ctx) }
     DisposableEffect(Unit) {
         onDispose {
             probe.destroy()
@@ -264,6 +269,8 @@ fun AppRoot(
                     onOpenSettings = { stack.add(Overlay.Settings) },
                     searchEnabled = searchEnabled,
                     onOpenSearch = { stack.add(Overlay.Search) },
+                    cloudEnabled = cloudEnabled,
+                    onOpenCloud = { stack.add(Overlay.Cloud) },
                     onMessage = { message = it },
                 )
             }
@@ -317,6 +324,16 @@ fun AppRoot(
                     onMessage = { message = it },
                 )
 
+                Overlay.Cloud -> CloudScreen(
+                    api = api,
+                    store = cloudStore,
+                    loggedIn = loggedIn,
+                    onBack = { popOverlay() },
+                    onOpenProfile = { p -> stack.add(Overlay.User(p.username.ifBlank { p.id }, p)) },
+                    onLogin = { showLogin = true },
+                    onMessage = { message = it },
+                )
+
                 Overlay.Heat -> HeatmapScreen(
                     api = api,
                     username = me?.username?.takeIf { it.isNotBlank() },
@@ -344,6 +361,8 @@ fun AppRoot(
                     searchEnabled = searchEnabled,
                     onToggleSearch = onToggleSearch,
                     onOpenSearch = { stack.add(Overlay.Search) },
+                    cloudEnabled = cloudEnabled,
+                    onToggleCloud = onToggleCloud,
                     paletteEnabled = paletteEnabled,
                     palette = palette,
                     onPickPalette = onPickPalette,

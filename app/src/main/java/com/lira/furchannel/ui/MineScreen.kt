@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
@@ -51,6 +52,9 @@ fun MineScreen(
     /** 「全文搜索」扩展：打开后才在这里出现入口 */
     searchEnabled: Boolean = false,
     onOpenSearch: () -> Unit = {},
+    /** 「云端档案」扩展：足迹 / 名片夹 / 权益 */
+    cloudEnabled: Boolean = false,
+    onOpenCloud: () -> Unit = {},
     onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -236,6 +240,18 @@ fun MineScreen(
                             leadingContent = { Icon(Icons.Filled.Search, null) },
                             trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
                             modifier = Modifier.clickable(onClick = onOpenSearch),
+                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        )
+                    }
+
+                    if (cloudEnabled) {
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        ListItem(
+                            headlineContent = { Text("云端档案") },
+                            supportingContent = { Text("浏览足迹 · 名片夹 · 权益中心，服务端同步 + 本地缓存") },
+                            leadingContent = { Icon(Icons.Filled.CloudSync, null) },
+                            trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                            modifier = Modifier.clickable(onClick = onOpenCloud),
                             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                         )
                     }

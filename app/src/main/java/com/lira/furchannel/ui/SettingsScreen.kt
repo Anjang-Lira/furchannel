@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Extension
@@ -69,6 +70,8 @@ fun SettingsScreen(
     searchEnabled: Boolean = false,
     onToggleSearch: (Boolean) -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    cloudEnabled: Boolean = false,
+    onToggleCloud: (Boolean) -> Unit = {},
     paletteEnabled: Boolean = false,
     palette: Palette = Palette.Amber,
     onPickPalette: (Palette) -> Unit = {},
@@ -144,6 +147,8 @@ fun SettingsScreen(
                 searchEnabled = searchEnabled,
                 onToggleSearch = onToggleSearch,
                 onOpenSearch = onOpenSearch,
+                cloudEnabled = cloudEnabled,
+                onToggleCloud = onToggleCloud,
                 onTogglePaw = onTogglePaw,
                 onToggleWebPost = onToggleWebPost,
                 onOpenWebPost = onOpenWebPost,
@@ -202,7 +207,7 @@ private fun RootPage(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text("扩展") },
-                    supportingContent = { Text("可开关的 Beta 扩展：Today 编辑及发布、Today 互动") },
+                    supportingContent = { Text("可开关的 Beta 扩展：发帖与编辑、互动、配色、搜索、云端档案") },
                     leadingContent = { Icon(Icons.Filled.Extension, null) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -415,6 +420,8 @@ private fun ExtrasPage(
     searchEnabled: Boolean = false,
     onToggleSearch: (Boolean) -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    cloudEnabled: Boolean = false,
+    onToggleCloud: (Boolean) -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit,
     onOpenWebPost: () -> Unit,
 ) {
@@ -487,6 +494,21 @@ private fun ExtrasPage(
                     leadingContent = { Icon(Icons.Filled.Search, null) },
                     trailingContent = {
                         Switch(checked = searchEnabled, onCheckedChange = onToggleSearch)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("云端档案") },
+                    supportingContent = {
+                        Text(
+                            if (cloudEnabled) "已开启：「我的」页出现入口。足迹、名片夹、权益每次打开先读本地缓存，再与服务端对一次"
+                            else "打开后「我的」页出现入口：浏览足迹、名片夹、权益中心，全部来自服务端，本地只留缓存",
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.CloudSync, null) },
+                    trailingContent = {
+                        Switch(checked = cloudEnabled, onCheckedChange = onToggleCloud)
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )

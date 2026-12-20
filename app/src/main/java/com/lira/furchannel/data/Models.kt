@@ -11,6 +11,8 @@ fun JsonElement?.str(): String? {
 
 fun JsonElement?.int(): Int = str()?.toDoubleOrNull()?.toInt() ?: 0
 
+fun JsonElement?.dbl(): Double = str()?.toDoubleOrNull() ?: 0.0
+
 fun JsonElement?.bool(): Boolean {
     val p = this as? JsonPrimitive ?: return false
     p.booleanOrNull?.let { return it }
@@ -107,6 +109,68 @@ data class Mentions(
     val gatherings: List<MentionGathering> = emptyList(),
     val recent: List<MentionGathering> = emptyList(),
 )
+
+/* ---------- 云端档案：足迹 / 名片夹 / 权益 ----------
+ * 三块数据全部来自服务端（浏览器同一套接口），只存本地一份原始 JSON 做缓存。
+ */
+
+/** 一条浏览足迹（GET /api/user/footprints 的 data.footprints） */
+data class Footprint(
+    val id: String = "",
+    val userId: String = "",
+    val username: String = "",
+    val nickname: String = "",
+    val avatar: String? = null,
+    /** 服务端按天分组用的日期串 */
+    val day: String = "",
+    val visitedAt: String = "",
+    val visitCount: Int = 0,
+) {
+    val displayName: String get() = nickname.ifBlank { username }
+}
+
+data class FootprintStats(
+    val total: Int = 0,
+    val today: Int = 0,
+    val most: List<Footprint> = emptyList(),
+)
+
+/** 名片夹里的一张名片（GET /api/cards 的 data.cards[]） */
+data class CardItem(
+    val id: String = "",
+    val userId: String = "",
+    val username: String = "",
+    val nickname: String = "",
+    val avatar: String? = null,
+    val notes: String = "",
+    val group: String = "",
+) {
+    val displayName: String get() = nickname.ifBlank { username }
+}
+
+data class BenefitTask(
+    val key: String = "",
+    val title: String = "",
+    val desc: String = "",
+    val completed: Boolean = false,
+    val claimed: Boolean = false,
+)
+
+/** 权益中心（GET /api/users/me/benefits 的 data.level） */
+data class Benefits(
+    val level: Int = 0,
+    val title: String = "",
+    val exp: Int = 0,
+    val nextExp: Int = 0,
+    val progress: Float = 0f,
+    val current: List<String> = emptyList(),
+    val next: List<String> = emptyList(),
+    val tasks: List<BenefitTask> = emptyList(),
+)
+
+/** 把服务端原始响应串转成 JsonObject（缓存里存的就是这份原文） */
+fun parseRoot(raw: String): JsonObject? =
+    runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
 
 /** 全局「今天」流的一条动态 */
 data class TodayPost(
@@ -378,6 +442,132 @@ object Parser {
         val cursor = data["next_before_today_id"].str() ?: root["next_before_today_id"].str()
         val hasMore = data["has_more"].bool() || root["has_more"].bool()
         return if (hasMore && !cursor.isNullOrBlank()) cursor else null
+    }
+
+    /* ---------------- 云端档案：足迹 / 名片夹 / 权益 ----------------
+     * 这三个接口网页版自己也在用（/user/footprints、/cards、/users/me/benefits），
+     * 字段名按网页 bundle 里模板实际读的键写，其余键位再兜一层。
+     */
+
+    /** /api/user/footprints 的 data：footprints 可能是数组，也可能是按天分组的对象 */
+    fun footprints(root: JsonObject): Pair<List<Footprint>, Int> {
+        val d = root["data"].obj() ?: root
+        val raw = d["footprints"] ?: d["items"] ?: d["list"]
+        val out = ArrayList<Footprint>()
+
+        fun add(e: JsonObject, dayHint: String) {
+            val u = e["user"].obj() ?: e
+            val un = e["username"].str() ?: u["username"].str() ?: return
+            val visited = e["visited_at"].str() ?: e["visitedAt"].str()
+                ?: e["created_at"].str().orEmpty()
+            out.add(
+                Footprint(
+                    id = e["id"].str().orEmpty(),
+                    userId = e["user_id"].str() ?: e["userId"].str()
+                        ?: u["id"].str().orEmpty(),
+                    username = un,
+                    nickname = e["nickname"].str() ?: u["nickname"].str().orEmpty(),
+                    avatar = e["avatar_url"].str() ?: e["avatar"].str() ?: u["avatar_url"].str(),
+                    day = e["time"].str() ?: e["day"].str()
+                        ?: dayHint.ifBlank { visited.take(10) },
+                    visitedAt = visited,
+                    visitCount = e["visit_count"].int().takeIf { it > 0 }
+                        ?: e["visitCount"].int(),
+                ),
+            )
+        }
+
+        when (val el = raw) {
+            is JsonArray -> el.forEach { it.obj()?.let { o -> add(o, "") } }
+            is JsonObject -> el.forEach { (day, v) ->
+                v.arr().forEach { it.obj()?.let { o -> add(o, day) } }
+            }
+            else -> {}
+        }
+        val total = d["total"].int().takeIf { it > 0 }
+            ?: d["pagination"].obj()?.get("total").int()
+            ?: out.size
+        return out to total
+    }
+
+    /** /api/user/footprints/stats 的 data：{total, today, mostVisited[]} */
+    fun footprintStats(root: JsonObject): FootprintStats {
+        val d = root["data"].obj()?.get("data").obj() ?: root["data"].obj() ?: root
+        val most = (d["mostVisited"] ?: d["most_visited"]).arr().mapNotNull { it.obj() }.mapNotNull { e ->
+            val un = e["username"].str() ?: e["user"].obj()?.get("username").str()
+            ?: return@mapNotNull null
+            Footprint(
+                userId = e["userId"].str() ?: e["user_id"].str().orEmpty(),
+                username = un,
+                nickname = e["nickname"].str().orEmpty(),
+                avatar = e["avatar_url"].str() ?: e["avatar"].str(),
+                visitCount = e["visitCount"].int().takeIf { it > 0 } ?: e["visit_count"].int(),
+            )
+        }
+        return FootprintStats(
+            total = d["total"].int(),
+            today = d["today"].int(),
+            most = most,
+        )
+    }
+
+    /** /api/cards 的 data：{cards[], groups[], pagination} */
+    fun cards(root: JsonObject): Pair<List<CardItem>, Int> {
+        val d = root["data"].obj() ?: root
+        val list = d["cards"].arr().mapNotNull { it.obj() }.mapNotNull { e ->
+            val u = e["user"].obj() ?: e
+            val un = u["username"].str() ?: return@mapNotNull null
+            CardItem(
+                id = e["id"].str().orEmpty(),
+                userId = u["id"].str() ?: e["card_user_id"].str().orEmpty(),
+                username = un,
+                nickname = u["nickname"].str().orEmpty(),
+                avatar = u["avatar_url"].str() ?: u["avatar"].str(),
+                notes = e["notes"].str().orEmpty(),
+                group = e["card_group"].str() ?: e["group"].str().orEmpty(),
+            )
+        }
+        val total = d["pagination"].obj()?.get("total").int().takeIf { it > 0 }
+            ?: d["total"].int()
+            ?: list.size
+        return list to total
+    }
+
+    /** /api/users/me/benefits 的 data.data.level：等级、经验、当前/下一级权益、升级任务 */
+    fun benefits(root: JsonObject): Benefits? {
+        val d = root["data"].obj() ?: root
+        val inner = d["data"].obj() ?: d
+        val lvl = inner["level"].obj() ?: inner
+        if (lvl.isEmpty()) return null
+        fun names(v: JsonElement?): List<String> = v.arr().mapNotNull { e ->
+            e.str() ?: e.obj()?.let { o -> o["title"].str() ?: o["name"].str() ?: o["desc"].str() }
+        }
+        val tasksRaw = lvl["tasks"] ?: inner["tasks"]
+        return Benefits(
+            level = lvl["level"].int(),
+            title = lvl["level_title"].str().orEmpty(),
+            exp = lvl["exp"].int(),
+            nextExp = lvl["next_level_exp"].int(),
+            progress = lvl["progress"].dbl().toFloat().let { p ->
+                if (p > 0.001f) p.coerceIn(0f, 1f)
+                else {
+                    val e = lvl["exp"].int()
+                    val n = lvl["next_level_exp"].int()
+                    if (n > 0) (e.toFloat() / n).coerceIn(0f, 1f) else 0f
+                }
+            },
+            current = names(lvl["current_benefits"] ?: lvl["currentBenefits"]),
+            next = names(lvl["next_benefits"] ?: inner["next_benefits"]),
+            tasks = tasksRaw.arr().mapNotNull { it.obj() }.map { e ->
+                BenefitTask(
+                    key = e["key"].str().orEmpty(),
+                    title = e["title"].str().orEmpty(),
+                    desc = e["desc"].str().orEmpty(),
+                    completed = e["completed"].bool(),
+                    claimed = e["claimed"].bool(),
+                )
+            },
+        )
     }
 
     /** links.topics[] → 话题圈 */
