@@ -114,6 +114,9 @@ fun NearbyScreen(
     var probeRows by remember {
         mutableStateOf<List<Triple<String, String, Pair<Int, String>>>>(emptyList())
     }
+    var tileRows by remember {
+        mutableStateOf<List<Triple<String, Int, Int>>>(emptyList())
+    }
     // 系统权限框之前先自己讲清楚：用途、发到哪、拒绝会怎样
     var showLocRationale by remember { mutableStateOf(false) }
 
@@ -523,6 +526,68 @@ fun NearbyScreen(
                                     Modifier.padding(vertical = 2.dp),
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                                 )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Gap.m))
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ) {
+                    Column(Modifier.padding(Pad.card)) {
+                        Text("底图连通性自检", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(Gap.xs))
+                        Text(
+                            "国内网络经常连不上 OSM 官方瓦片，地图就会只剩网格。点一次，看哪家源在你这台手机上是通的。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Gap.m))
+                        OutlinedButton(
+                            onClick = {
+                                if (probing) return@OutlinedButton
+                                probing = true
+                                tileRows = emptyList()
+                                scope.launch {
+                                    val acc = ArrayList<Triple<String, Int, Int>>()
+                                    TILE_SOURCES.forEach { src ->
+                                        val r = runCatching { api.urlProbe(src.url(4, 12, 6)) }
+                                            .getOrDefault(Triple(-1, 0, ""))
+                                        acc += Triple(src.label, r.first, r.second)
+                                        tileRows = acc.toList()
+                                    }
+                                    probing = false
+                                }
+                            },
+                            enabled = !probing,
+                        ) { Text("测一遍瓦片源") }
+                        if (tileRows.isNotEmpty()) {
+                            Spacer(Modifier.height(Gap.m))
+                            tileRows.forEach { (label, code, bytes) ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        when {
+                                            code < 0 -> "连不上"
+                                            code in 200..299 && bytes > 1000 -> "通 · ${bytes / 1024} KB"
+                                            code in 200..299 -> "通但内容异常"
+                                            else -> "HTTP $code"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (code in 200..299 && bytes > 1000) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

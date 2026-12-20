@@ -512,6 +512,28 @@ class FurApi(private val ctx: Context) {
         }
     }
 
+    /**
+     * 对任意绝对地址做一次只读探测，返回 (HTTP 码, 字节数, 前 120 字)。
+     * 目前只给「底图连通性自检」用：判断这台手机上哪家瓦片源能通。
+     */
+    suspend fun urlProbe(url: String): Triple<Int, Int, String> = withContext(Dispatchers.IO) {
+        val b = Request.Builder()
+            .url(url)
+            .header("User-Agent", "FurCard/0.28 (Android; third-party client for fursuit.tv)")
+            .header("Cache-Control", "no-cache")
+        try {
+            http.newCall(b.build()).execute().use { resp ->
+                val bytes = resp.body?.bytes()
+                val head = if (bytes == null || bytes.isEmpty()) "" else {
+                    String(bytes, 0, minOf(bytes.size, 120))
+                }
+                Triple(resp.code, bytes?.size ?: 0, head)
+            }
+        } catch (t: Throwable) {
+            Triple(-1, 0, t.message ?: "网络异常")
+        }
+    }
+
     /* ---------- 社交扩展：通知中心 + 扩列 ---------- */
 
     /**
