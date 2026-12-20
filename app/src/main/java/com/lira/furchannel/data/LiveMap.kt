@@ -126,6 +126,15 @@ object LiveMapParser {
  * 关键点：这里没有任何坐标字段。成员位置是端到端加密的（e2ee 那组字段），
  * 服务端自己也解不开，所以第三方客户端拿到的是名单，不是点。这不是权限问题。
  */
+/** /api/live-map/locations 的一条：可能是自己的，也可能是同群成员的（按共享粒度只给城市） */
+data class LmLoc(
+    val name: String,
+    val city: String,
+    val granularity: String,
+    val lat: Double? = null,
+    val lng: Double? = null,
+)
+
 data class LmGroup(
     val id: String = "",
     val uuid: String = "",
@@ -228,12 +237,33 @@ object LiveMapList {
         }
     }
 
+    /** /api/live-map/locations 解析：字段名各版本不一致，全部容忍着翻 */
+    fun locations(raw: String): List<LmLoc> {
+        val root = parseRoot(raw) ?: return emptyList()
+        val arr = (root["locations"] as? JsonArray)
+            ?: (root["items"] as? JsonArray)
+            ?: (root["data"] as? JsonArray)
+            ?: root.values.filterIsInstance<JsonArray>().firstOrNull()
+            ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun str(vararg ks: String) = ks.firstNotNullOfOrNull { k ->
+                (o[k] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            }
+            val name = str("nickname", "username", "display_name", "user_id") ?: "成员"
+            val city = str("location_city", "city", "location_text", "location_district") ?: ""
+            val gran = str("granularity", "share_granularity", "location_visibility", "visibility") ?: ""
+            val p = LiveMapParser.pointOf(o)
+            LmLoc(name, city, gran, p?.first, p?.second)
+        }
+    }
+
     /** 诊断用：returns groups[0] 的键名，确认接口到底下发哪些字段 */
     fun groupKeys(raw: String): List<String> {
         val root = parseRoot(raw) ?: return emptyList()
         val arr = (root["groups"] as? JsonArray) ?: return emptyList()
         val o = arr.firstOrNull() as? JsonObject ?: return emptyList()
-        return o.keys().toList()
+        return o.keys.toList()
     }
 
     fun granularityLabel(v: String): String = when (v) {

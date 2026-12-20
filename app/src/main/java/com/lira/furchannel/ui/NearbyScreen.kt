@@ -134,6 +134,7 @@ fun NearbyScreen(
     var groupCityRows by remember {
         mutableStateOf<List<Triple<String, String, Int>>>(emptyList())
     }
+    var memberRows by remember { mutableStateOf<List<LmLoc>>(emptyList()) }
     var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var rawMode by remember { mutableStateOf(false) }
     var probeRows by remember {
@@ -291,6 +292,38 @@ fun NearbyScreen(
                 )
             }
         }
+        // 别人的标点：/live-map/locations 里如果带城市或坐标，就全部画出来
+        val locs = ArrayList<LmLoc>()
+        listOf("/api/live-map/locations", "/api/live-map/locations?scope=all").forEach { path ->
+            val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
+            if (r.first in 200..299) {
+                LiveMapList.locations(r.second).forEach { l ->
+                    if (locs.none { it.name == l.name && it.city == l.city }) locs += l
+                }
+            }
+        }
+        locs.forEachIndexed { i, l ->
+            val key = "L:${l.name}:${l.city}:$i"
+            if (l.lat != null && l.lng != null) {
+                found[key] = MapPoint(
+                    l.lat, l.lng, l.name,
+                    listOfNotNull(l.city.takeIf { it.isNotBlank() }, l.granularity.takeIf { it.isNotBlank() })
+                        .joinToString(" · "),
+                    isGroup = true,
+                )
+            } else if (l.city.isNotBlank()) {
+                val k = l.city.removeSuffix("市")
+                val hit = anchorOf.entries.firstOrNull { k.contains(it.key) || it.key.contains(k) }
+                if (hit != null) {
+                    found[key] = MapPoint(
+                        hit.value.first, hit.value.second, l.name,
+                        listOfNotNull(l.city, l.granularity.takeIf { it.isNotBlank() }).joinToString(" · "),
+                        isGroup = true,
+                    )
+                }
+            }
+        }
+        memberRows = locs
         groupRows = rows
         groupKeys = keys
         groupCityRows = cityGroups
@@ -463,6 +496,10 @@ fun NearbyScreen(
                 api = api,
                 loggedIn = loggedIn,
                 onOpenProfile = onOpenWeb,
+                probeRows = groupRows,
+                probeKeys = groupKeys,
+                cityRows = groupCityRows,
+                members = memberRows,
             )
         }
 
@@ -1239,6 +1276,7 @@ private fun GroupsTab(
     probeRows: List<Triple<String, Int, String>>,
     probeKeys: List<String>,
     cityRows: List<Triple<String, String, Int>>,
+    members: List<LmLoc>,
 ) {
     val scope = rememberCoroutineScope()
     var groups by remember { mutableStateOf<List<LmGroup>?>(null) }
@@ -1356,6 +1394,27 @@ private fun GroupsTab(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    Spacer(Modifier.height(Gap.s))
+                    Text(
+                        "成员位置接口：${members.size} 条",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    if (members.isEmpty()) {
+                        Text(
+                            "/live-map/locations 目前没回任何条目（或条目里连城市都没有）。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        members.take(10).forEach { m ->
+                            Text(
+                                m.name + " · " + m.city.ifBlank { "无城市" } +
+                                    (" " + m.granularity).takeIf { m.granularity.isNotBlank() }.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     if (cityRows.isNotEmpty()) {
                         Spacer(Modifier.height(Gap.s))
