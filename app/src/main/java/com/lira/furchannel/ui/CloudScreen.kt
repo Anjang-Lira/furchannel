@@ -145,9 +145,10 @@ fun CloudScreen(
         sync()
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // 覆盖层是全屏 Surface，不带 Scaffold 的 inset，这里自己避开状态栏
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
@@ -206,6 +207,8 @@ fun CloudScreen(
             }
         }
 
+        Spacer(Modifier.height(4.dp))
+
         when (tab) {
             0 -> FootprintTab(
                 list = fps,
@@ -259,8 +262,8 @@ private fun FootprintTab(
     }
     val grouped = list.groupBy { it.day.ifBlank { "更早" } }
     LazyColumn(
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item("stats") {
             Card(
@@ -318,7 +321,7 @@ private fun FootprintTab(
                     dayLabel(day),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                    modifier = Modifier.padding(start = 6.dp, top = 12.dp, bottom = 2.dp),
                 )
             }
             itemsIndexed(rows) { i, f ->
@@ -330,10 +333,10 @@ private fun FootprintTab(
                     modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(f.asProfile()) },
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(f.avatar, 40.dp)
+                        Avatar(f.avatar, 44.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -374,7 +377,9 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             value,
-            style = MaterialTheme.typography.headlineSmall,
+            // 数字用大字，昵称（可能很长）压一档，别把三格挤成一行字
+            style = if (value.length > 6) MaterialTheme.typography.titleMedium
+            else MaterialTheme.typography.headlineSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -402,8 +407,8 @@ private fun CardsTab(
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item("head") {
             Text(
@@ -422,10 +427,10 @@ private fun CardsTab(
                 modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(c.asProfile()) },
             ) {
                 Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(c.avatar, 48.dp)
+                    Avatar(c.avatar, 52.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -485,8 +490,8 @@ private fun BenefitsTab(
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item("level") {
             Card(
@@ -624,6 +629,7 @@ private fun BenefitsTab(
 private fun BenefitBlock(title: String, items: List<String>) {
     Card(
         shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -680,7 +686,11 @@ private fun dayLabel(day: String): String {
         when (day) {
             today -> "今天"
             yesterday -> "昨天"
-            else -> day
+            else -> {
+                val d = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).parse(day)
+                if (d == null) day
+                else SimpleDateFormat("M月d日 · EEE", Locale.CHINA).format(d)
+            }
         }
     }.getOrDefault(day)
 }

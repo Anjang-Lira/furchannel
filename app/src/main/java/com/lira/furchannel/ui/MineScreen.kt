@@ -10,7 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
@@ -26,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lira.furchannel.data.CloudRepo
+import com.lira.furchannel.data.CloudStore
+import com.lira.furchannel.data.CloudSummary
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
@@ -55,10 +59,23 @@ fun MineScreen(
     /** 「云端档案」扩展：足迹 / 名片夹 / 权益 */
     cloudEnabled: Boolean = false,
     onOpenCloud: () -> Unit = {},
+    cloudStore: CloudStore? = null,
     onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var loadingMe by remember { mutableStateOf(false) }
+
+    // 云端档案置顶栏目的汇总数据：先出缓存，再对一次服务端
+    var summary by remember { mutableStateOf(CloudSummary()) }
+    val cloudRepo = remember(cloudStore) {
+        cloudStore?.let { CloudRepo(api, it) }
+    }
+    LaunchedEffect(loggedIn, cloudEnabled) {
+        val repo = cloudRepo
+        if (!loggedIn || !cloudEnabled || repo == null) return@LaunchedEffect
+        summary = repo.cached()
+        summary = runCatching { repo.refresh() }.getOrDefault(summary)
+    }
 
     LaunchedEffect(loggedIn) {
         if (loggedIn && me == null) {
@@ -193,6 +210,83 @@ fun MineScreen(
             }
         }
 
+        /* ---------- 云端档案（置顶栏目） ---------- */
+        if (loggedIn && cloudEnabled) {
+            item("cloud-label") {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("云端档案", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onOpenCloud) { Text("全部") }
+                }
+            }
+
+            item("cloud-row") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CloudTile(
+                        title = "浏览足迹",
+                        value = summary.stats.total.toString(),
+                        sub = if (summary.stats.today > 0) "今天 ${summary.stats.today} 次" else "共 ${summary.stats.total} 条",
+                        icon = Icons.Filled.History,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenCloud,
+                    )
+                    CloudTile(
+                        title = "名片夹",
+                        value = summary.cardCount.toString(),
+                        sub = "张名片",
+                        icon = Icons.Filled.Contacts,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenCloud,
+                    )
+                }
+            }
+
+            item("cloud-benefit") {
+                val b = summary.benefit
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenCloud),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("权益中心", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(
+                                when {
+                                    b == null -> "查看"
+                                    b.level > 0 -> "Lv" + b.level
+                                    else -> "查看"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            when {
+                                b == null -> "等级权益、升级任务与认证权益"
+                                b.nextExp > 0 -> "${b.exp} / ${b.nextExp} EXP · 距下一级还有 ${(b.nextExp - b.exp).coerceAtLeast(0)}"
+                                else -> "${b.exp} EXP"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (b != null && b.level > 0) {
+                            Spacer(Modifier.height(10.dp))
+                            LinearProgressIndicator(
+                                progress = { b.progress },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         /* ---------- 设置列表 ---------- */
         item("s-label") {
             Text(
@@ -240,18 +334,6 @@ fun MineScreen(
                             leadingContent = { Icon(Icons.Filled.Search, null) },
                             trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
                             modifier = Modifier.clickable(onClick = onOpenSearch),
-                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                        )
-                    }
-
-                    if (cloudEnabled) {
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        ListItem(
-                            headlineContent = { Text("云端档案") },
-                            supportingContent = { Text("浏览足迹 · 名片夹 · 权益中心，服务端同步 + 本地缓存") },
-                            leadingContent = { Icon(Icons.Filled.CloudSync, null) },
-                            trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                            modifier = Modifier.clickable(onClick = onOpenCloud),
                             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                         )
                     }
@@ -367,6 +449,52 @@ fun FavoritesScreen(
             items(list, key = { it.username }) { p ->
                 UserRow(p) { onOpen(p) }
             }
+        }
+    }
+}
+
+/** 「我的」页置顶栏目里的方块卡：一个数 + 一句说明 */
+@Composable
+private fun CloudTile(
+    title: String,
+    value: String,
+    sub: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        modifier = modifier.clickable(onClick = onClick),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    icon,
+                    null,
+                    Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(value, style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                sub,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -461,6 +461,14 @@ object Parser {
             val visited = e["visited_at"].str() ?: e["visitedAt"].str()
                 ?: e["created_at"].str().orEmpty()
             out.add(
+                // day 只认「日期」：服务端的 time 有时是 08:09 这种时刻，
+                // 拿它当分组标题就会出现一条 08:09、一条 22:45 的怪分组
+                val dayRaw = e["time"].str() ?: e["day"].str() ?: ""
+                val day = when {
+                    dayRaw.length >= 10 && dayRaw[4] == '-' -> dayRaw.take(10)
+                    visited.length >= 10 -> visited.take(10)
+                    else -> dayHint
+                }
                 Footprint(
                     id = e["id"].str().orEmpty(),
                     userId = e["user_id"].str() ?: e["userId"].str()
@@ -468,8 +476,7 @@ object Parser {
                     username = un,
                     nickname = e["nickname"].str() ?: u["nickname"].str().orEmpty(),
                     avatar = e["avatar_url"].str() ?: e["avatar"].str() ?: u["avatar_url"].str(),
-                    day = e["time"].str() ?: e["day"].str()
-                        ?: dayHint.ifBlank { visited.take(10) },
+                    day = day,
                     visitedAt = visited,
                     visitCount = e["visit_count"].int().takeIf { it > 0 }
                         ?: e["visitCount"].int(),

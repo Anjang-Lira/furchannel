@@ -271,6 +271,7 @@ fun AppRoot(
                     onOpenSearch = { stack.add(Overlay.Search) },
                     cloudEnabled = cloudEnabled,
                     onOpenCloud = { stack.add(Overlay.Cloud) },
+                    cloudStore = cloudStore,
                     onMessage = { message = it },
                 )
             }
