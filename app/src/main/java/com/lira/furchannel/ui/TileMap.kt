@@ -36,12 +36,14 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.lira.furchannel.data.CityCluster
 import com.lira.furchannel.data.MapPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -175,6 +177,7 @@ fun TileMapView(
     center: Pair<Double, Double>,
     zoom: Float,
     markers: List<MapPoint>,
+    clusters: List<CityCluster> = emptyList(),
     myPos: Pair<Double, Double>?,
     onPan: (Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
@@ -333,6 +336,35 @@ fun TileMapView(
                     Offset(wPx / 2, hPx / 2 + 10f),
                     strokeWidth = 1f,
                 )
+            }
+
+            // 城市气泡簇：圆越大 = 该城市聚合到的人越多，中间白字是人数
+            if (clusters.isNotEmpty()) {
+                val maxCount = clusters.maxOf { it.count }.coerceAtLeast(1)
+                val bubble = MaterialTheme.colorScheme.primary
+                val numPaint = android.graphics.Paint().apply {
+                    isAntiAlias = true
+                    color = android.graphics.Color.WHITE
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    typeface = android.graphics.Typeface.create(
+                        android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD,
+                    )
+                }
+                clusters.forEach { c ->
+                    val sx = ((tileWorldX(c.lng, tileZ) - cwx) * scale + wPx / 2).toFloat()
+                    val sy = ((tileWorldY(c.lat, tileZ) - cwy) * scale + hPx / 2).toFloat()
+                    if (sx < -80f || sx > wPx + 80f || sy < -80f || sy > hPx + 80f) return@forEach
+                    val grow = kotlin.math.sqrt(c.count.toFloat() / maxCount)
+                    val r = (11f + 25f * grow).dp.toPx()
+                    val center = Offset(sx, sy)
+                    drawCircle(bubble.copy(alpha = 0.18f), radius = r * 1.12f, center = center)
+                    drawCircle(bubble, radius = r, center = center)
+                    val label = if (c.count >= 10000) "%.1fw".format(c.count / 10000f) else c.count.toString()
+                    numPaint.textSize = (r * 0.78f).coerceIn(9.dp.toPx(), 20.dp.toPx())
+                    drawContext.canvas.nativeCanvas.drawText(
+                        label, sx, sy + numPaint.textSize * 0.35f, numPaint,
+                    )
+                }
             }
 
             // 兽聚点位：实心圆 + 白边，官方合作场多一圈光晕

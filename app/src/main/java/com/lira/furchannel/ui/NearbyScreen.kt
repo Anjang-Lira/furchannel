@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.OutlinedTextField
 import coil.compose.AsyncImage
 import com.lira.furchannel.data.LiveMapList
+import com.lira.furchannel.data.CityCluster
+import com.lira.furchannel.data.CityIndex
 import com.lira.furchannel.data.LmLoc
 import com.lira.furchannel.data.LmGroup
 import com.lira.furchannel.data.LmUser
@@ -136,6 +138,16 @@ fun NearbyScreen(
         mutableStateOf<List<Triple<String, String, Int>>>(emptyList())
     }
     var memberRows by remember { mutableStateOf<List<LmLoc>>(emptyList()) }
+    val clusters = remember(memberRows) {
+        memberRows
+            .filter { it.city.isNotBlank() }
+            .groupBy { it.city.trim() }
+            .mapNotNull { (city, list) ->
+                val c = CityIndex.find(city) ?: return@mapNotNull null
+                CityCluster(c.name, c.lat, c.lng, list.size)
+            }
+            .sortedByDescending { it.count }
+    }
     var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var rawMode by remember { mutableStateOf(false) }
     var probeRows by remember {
@@ -489,6 +501,7 @@ fun NearbyScreen(
                 selected = picked,
                 onSelect = { picked = it },
                 groupCount = groupPins.size,
+                clusters = clusters,
             )
         }
 
@@ -1194,6 +1207,7 @@ private fun MapTab(
     selected: MapPoint?,
     onSelect: (MapPoint?) -> Unit,
     groupCount: Int,
+    clusters: List<CityCluster>,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -1220,6 +1234,7 @@ private fun MapTab(
                 center = center,
                 zoom = zoom,
                 markers = pins,
+                clusters = clusters,
                 myPos = myPos,
                 onPan = { dx, dy -> onCenter(panCenter(center, zoom, dx, dy)) },
                 onZoom = onZoom,
@@ -1253,8 +1268,11 @@ private fun MapTab(
                 Spacer(Modifier.height(Gap.xs))
             }
             Text(
-                if (groupCount > 0) {
-                    "蓝点 = 公开兽聚（越大 = 该城市记录到的兽兽越多）；带光晕的是 $groupCount 个带坐标的位置共享群组；土黄点是你。" +
+                if (clusters.isNotEmpty()) {
+                    "绿圈 = 按城市聚合的人数（越大 = 该城市的人越多，${clusters.size} 个城市）；蓝点是公开兽聚；土黄点是你。" +
+                        "城市粒度是成员主动选择的共享等级，本来就以城市形式交给服务端，不是解密出来的。"
+                } else if (groupCount > 0) {
+                    "蓝点 = 公开兽聚；带光晕的是 $groupCount 个带坐标的位置共享群组；土黄点是你。" +
                         "群组成员的实时位置仍是端到端加密，进群才由官方客户端本地解密，本客户端不解。"
                 } else {
                     "蓝点是公开兽聚（点越大 = 该城市在公开资料里记录到的兽兽越多）；土黄点是你。" +
@@ -1416,6 +1434,20 @@ private fun GroupsTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                    val topCities = remember(members) {
+                        members.filter { it.city.isNotBlank() }
+                            .groupBy { it.city.trim() }
+                            .map { it.key to it.value.size }
+                            .sortedByDescending { it.second }
+                            .take(5)
+                    }
+                    if (topCities.isNotEmpty()) {
+                        Text(
+                            "城市聚合：" + topCities.joinToString("，") { "${it.first} ${it.second}" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                     if (cityRows.isNotEmpty()) {
                         Spacer(Modifier.height(Gap.s))

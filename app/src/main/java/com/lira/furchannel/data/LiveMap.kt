@@ -126,6 +126,14 @@ object LiveMapParser {
  * 关键点：这里没有任何坐标字段。成员位置是端到端加密的（e2ee 那组字段），
  * 服务端自己也解不开，所以第三方客户端拿到的是名单，不是点。这不是权限问题。
  */
+/** 城市气泡簇：同一城市聚合到的人数，官方地图上那种带数字的绿圈 */
+data class CityCluster(
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val count: Int,
+)
+
 /** /api/live-map/locations 的一条：可能是自己的，也可能是同群成员的（按共享粒度只给城市） */
 data class LmLoc(
     val name: String,
