@@ -179,7 +179,7 @@ fun CloudScreen(
     }
 
     // 覆盖层是全屏 Surface，不带 Scaffold 的 inset，这里自己避开状态栏
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,

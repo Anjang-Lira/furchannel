@@ -174,7 +174,9 @@ fun WebPostScreen(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .clipToBounds(),
+            .clipToBounds()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column {

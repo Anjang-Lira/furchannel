@@ -422,7 +422,12 @@ fun FavoritesScreen(
     onOpen: (Profile) -> Unit,
 ) {
     val list = remember(version) { favs.all() }
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
