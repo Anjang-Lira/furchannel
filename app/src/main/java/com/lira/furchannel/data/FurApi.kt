@@ -497,6 +497,16 @@ class FurApi(private val ctx: Context) {
     )
 
     /**
+     * 兽聚全量/搜索。实测需要登录：匿名请求会回「未提供认证令牌」。
+     * 网页版就是这样拉聚会日历的（/destinations/gatherings/search，limit 上限 45）。
+     */
+    suspend fun destinationGatherings(q: String = "", limit: Int = 45): String = getRaw(
+        "/api/destinations/gatherings/search?q=$q&limit=$limit",
+        auth = true,
+        noCache = true,
+    )
+
+    /**
      * live-map 的原始探测：不解析、不缓存、不吞错误，
      * 返回 (HTTP 码, 原文)，让界面如实显示服务端说了什么。
      * 这一族接口在官方 App 里还带 x-api-sign / x-strong-sign 签名，本客户端不复刻。

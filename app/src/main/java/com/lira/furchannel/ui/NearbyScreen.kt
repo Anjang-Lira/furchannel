@@ -217,23 +217,25 @@ fun NearbyScreen(
         val c = coords ?: return@LaunchedEffect
         loading = true
         err = null
-        runCatching { api.nearbyGatherings(c.first, c.second) }
-            .onSuccess { raw ->
-                list = runCatching {
-                    val root = com.lira.furchannel.data.parseRoot(raw)
-                    if (root == null) emptyList()
-                    else NearbyParser.gatherings(root).mapNotNull { o ->
-                        NearbyParser.gathering(o)?.let { g ->
-                            g.copy(
-                                distanceKm = NearbyParser.distanceKm(
-                                    c.first, c.second, g.lat, g.lng,
-                                ),
-                            )
-                        }
-                    }.sortedBy { it.distanceKm }
-                }.getOrDefault(emptyList())
+        val found = LinkedHashMap<String, NearbyGathering>()
+        fun merge(raw: String) {
+            val root = com.lira.furchannel.data.parseRoot(raw) ?: return
+            NearbyParser.gatherings(root).forEach { o ->
+                val g = NearbyParser.gathering(o) ?: return@forEach
+                found[g.id.ifBlank { g.title + g.eventDate }] = g.copy(
+                    distanceKm = NearbyParser.distanceKm(c.first, c.second, g.lat, g.lng),
+                )
             }
+        }
+        runCatching { api.nearbyGatherings(c.first, c.second) }
+            .onSuccess { merge(it) }
             .onFailure { err = it.message ?: "拉取失败" }
+        // 登录后再拉一次全量：匿名接口只给 4 条近期场，全量要令牌
+        if (loggedIn) {
+            runCatching { api.destinationGatherings("", 45) }.onSuccess { merge(it) }
+        }
+        list = found.values.sortedBy { it.distanceKm }
+        if (list.isEmpty() && err == null) err = null
         loading = false
     }
 
@@ -696,6 +698,7 @@ private val PROBE_PATHS = listOf(
     "地图点位" to "/api/live-map/map",
     "标记点" to "/api/live-map/markers",
     "用户列表" to "/api/live-map/users?limit=20",
+    "兽聚全量" to "/api/destinations/gatherings/search?q=&limit=45",
 )
 
 /** 没有定位时的默认中心：南宁 */
