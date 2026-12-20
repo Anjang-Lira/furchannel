@@ -2,11 +2,11 @@ package com.lira.furchannel.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
  * 首页：手机版单列信息流（Google Discover 的形态）。
  * 一张帖子一张卡，图固定 4:3，文案 16sp，卡片之间 12dp。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     api: FurApi,
@@ -298,34 +298,36 @@ fun TodayScreen(
             return@Column
         }
 
+        // 名片钉在这里：不滚动、不位移，下面列表自己滚自己的
+        me?.let { self ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                MyBadgeEntry(
+                    me = self,
+                    onClick = onOpenBadge,
+                    modifier = Modifier.padding(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.s),
+                )
+            }
+        }
+
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { scope.launch { load(true) } },
             modifier = Modifier.weight(1f),
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                // 左右边距改由每个条目自己加：常驻名片要能整条铺满，底色才能挡住下面滑过的内容
+                modifier = Modifier
+                    .fillMaxSize()
+                    // 视口顶部切成和卡片同样的 20dp 圆角：内容滑到这条线时，
+                    // 切口本身就是圆角，而不是被水平切平
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
+                // 左右边距改由每个条目自己加：名片要能整条铺满
                 contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
                 verticalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
-                me?.let { self ->
-                    // 常驻：名片钉在顶部，卡片本身保持圆角，滑上来的帖子从它下面经过
-                    stickyHeader(key = "badge") {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.background),
-                        ) {
-                            MyBadgeEntry(
-                                me = self,
-                                onClick = onOpenBadge,
-                                modifier = Modifier.padding(horizontal = Pad.screen),
-                            )
-                            Spacer(Modifier.height(Gap.m))
-                        }
-                    }
-                }
                 items(posts, key = { it.id }) { post ->
                     Box(Modifier.padding(horizontal = Pad.screen)) {
                         PostCard(
