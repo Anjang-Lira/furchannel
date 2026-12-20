@@ -37,7 +37,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.util.LruCache
+import android.util.LruCache
 import com.lira.furchannel.data.NearbyGathering
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -116,11 +116,11 @@ private class TileFetcher(ctx: Context) {
 
     suspend fun load(z: Int, x: Int, y: Int): ImageBitmap? {
         val key = "$z/$x/$y"
-        cached(key)?.let { return it }
+        mem.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
             val n = 1 shl z
-            val xx = ((x % n) + n) % n
             if (y < 0 || y >= n) return@withContext null
+            val xx = ((x % n) + n) % n
             val req = Request.Builder()
                 .url("https://tile.openstreetmap.org/$z/$xx/$y.png")
                 .header(
@@ -128,15 +128,16 @@ private class TileFetcher(ctx: Context) {
                     "FurCard/0.28 (Android; third-party client for fursuit.tv)",
                 )
                 .build()
-            runCatching {
+            try {
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val bytes = resp.body?.bytes() ?: return@use null
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        ?.asImageBitmap()
-                        ?.also { mem.put(key, it) }
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    if (bmp == null) null else bmp.asImageBitmap().also { mem.put(key, it) }
                 }
-            }.getOrNull()
+            } catch (t: Throwable) {
+                null
+            }
         }
     }
 }
@@ -176,19 +177,16 @@ fun TileMapView(
         val y1 = floor((cwy + spanY / 2) / TILE_PX).toInt()
 
         LaunchedEffect(tileZ, x0, x1, y0, y1) {
-            val jobs = ArrayList<Pair<String, kotlinx.coroutines.Deferred<ImageBitmap?>>>()
+            val keys = ArrayList<Triple<Int, Int, Int>>()
             for (x in x0..x1) {
                 for (y in y0..y1) {
-                    val key = "$tileZ/$x/$y"
-                    if (tiles.containsKey(key)) continue
-                    jobs += key to async { fetcher.load(tileZ, x, y) }
+                    if (!tiles.containsKey("$tileZ/$x/$y")) keys += Triple(tileZ, x, y)
                 }
             }
-            jobs.awaitAll()
-            jobs.forEach { (k, d) ->
-                val bmp = runCatching { d.getCompleted() }.getOrNull()
-                if (bmp != null) tiles[k] = bmp
-            }
+            val loaded = keys.map { (z, x, y) ->
+                async { Triple("$z/$x/$y", fetcher.load(z, x, y)) }
+            }.awaitAll()
+            loaded.forEach { (k, bmp) -> if (bmp != null) tiles[k] = bmp }
         }
 
         Canvas(

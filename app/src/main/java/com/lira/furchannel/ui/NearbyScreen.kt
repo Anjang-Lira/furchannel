@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -906,8 +905,8 @@ private fun MapTab(
             }
             Text(
                 if (myPos == null) {
-                    "蓝点是你的位置（未授权时用城市参考点代替）；土黄点是你自己。" +
-                        "官方地图上那些全世界用户的点，来自 /api/live-map，服务端不放行这里就没有，去「能力对照」页可以实测。"
+                    "蓝点是官方公开兽聚点位，土黄点是你（没授权定位就没有土黄点，地图以城市参考点为中心）。" +
+                        "官方地图上那些全世界用户的坐标点来自 /api/live-map，服务端不放行这里就没有，去「能力对照」实测。"
                 } else {
                     "蓝点是官方公开兽聚点位，土黄点是你。别人的位置数据不在本客户端里 —— 那需要 /api/live-map 放行，去「能力对照」页实测。"
                 },
