@@ -195,8 +195,9 @@ fun TileMapView(
     val scale = 2f.pow(zoom - tileZ)
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
     val accent = MaterialTheme.colorScheme.primary
-    val mine = MaterialTheme.colorScheme.tertiary
+    val mine = MaterialTheme.colorScheme.secondary
     val grid = MaterialTheme.colorScheme.outlineVariant
+    val groupTint = MaterialTheme.colorScheme.tertiary
 
     BoxWithConstraints(modifier) {
         val wPx = constraints.maxWidth.toFloat()
@@ -341,11 +342,12 @@ fun TileMapView(
                 if (sx < -40f || sy < -40f || sx > wPx + 40f || sy > hPx + 40f) return@forEach
                 val c = Offset(sx, sy)
                 val extra = (kotlin.math.min(g.weight, 40) * 0.18f).dp
-                if (g.weight > 0) {
-                    drawCircle(accent.copy(alpha = 0.18f), radius = (8.dp + extra), center = c)
+                val tint = if (g.isGroup) groupTint else accent
+                if (g.weight > 0 || g.isGroup) {
+                    drawCircle(tint.copy(alpha = 0.20f), radius = (9.dp + extra).toPx(), center = c)
                 }
                 drawCircle(Color.White, radius = 7.dp.toPx(), center = c)
-                drawCircle(accent, radius = (5.dp + extra), center = c)
+                drawCircle(tint, radius = (5.dp + extra).toPx(), center = c)
             }
 
             // 你自己的位置

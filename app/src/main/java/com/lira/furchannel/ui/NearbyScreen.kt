@@ -126,6 +126,11 @@ fun NearbyScreen(
     var mapCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var picked by remember { mutableStateOf<MapPoint?>(null) }
     var heat by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var groupPins by remember { mutableStateOf<List<MapPoint>>(emptyList()) }
+    var groupTried by remember { mutableStateOf(false) }
+    var groupRows by remember {
+        mutableStateOf<List<Triple<String, Int, String>>>(emptyList())
+    }
     var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var rawMode by remember { mutableStateOf(false) }
     var probeRows by remember {
@@ -238,6 +243,22 @@ fun NearbyScreen(
         list = found.values.sortedBy { it.distanceKm }
         if (list.isEmpty() && err == null) err = null
         loading = false
+    }
+
+    // 群组点位：把带参数的各种 /groups 变体都试一遍，谁能给出坐标就用谁
+    LaunchedEffect(loggedIn, groupTried) {
+        if (!loggedIn || groupTried) return@LaunchedEffect
+        groupTried = true
+        val found = LinkedHashMap<String, MapPoint>()
+        GROUP_VARIANTS.forEach { path ->
+            val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
+            if (r.first in 200..299) {
+                LiveMapList.groupPoints(r.second).forEach { p ->
+                    found["${p.title}@${"%.3f".format(p.lat)},${"%.3f".format(p.lng)}"] = p
+                }
+            }
+        }
+        groupPins = found.values.toList()
     }
 
     // 城市聚合：把公开资料里出现的所在地，按兽聚城市名数一遍（纯公开信息，不涉及任何位置共享）
@@ -393,7 +414,7 @@ fun NearbyScreen(
                         listOfNotNull(it.city, it.eventDate.take(10)).joinToString(" · "),
                         weight = heat[it.city.trim()] ?: 0,
                     )
-                },
+                } + groupPins,
                 myPos = coords,
                 selected = picked,
                 onSelect = { picked = it },
@@ -640,6 +661,67 @@ fun NearbyScreen(
                     ),
                 ) {
                     Column(Modifier.padding(Pad.card)) {
+                        Text("群组点位探测", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(Gap.xs))
+                        Text(
+                            "官方地图上那些圆点如果不是兽聚，大概就是位置共享群组。这里把 /groups 的几种参数写法都发一遍，" +
+                                "看哪个会回带坐标的群组。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Gap.m))
+                        OutlinedButton(
+                            onClick = {
+                                if (probing) return@OutlinedButton
+                                probing = true
+                                groupRows = emptyList()
+                                scope.launch {
+                                    val acc = ArrayList<Triple<String, Int, String>>()
+                                    GROUP_VARIANTS.forEach { path ->
+                                        val r = runCatching { api.liveProbe(path) }
+                                            .getOrDefault(-1 to "")
+                                        val hasPoint = LiveMapList.groupPoints(r.second).size
+                                        acc += Triple(path, r.first, if (hasPoint > 0) "有坐标 $hasPoint 个" else r.second.take(60))
+                                        groupRows = acc.toList()
+                                    }
+                                    probing = false
+                                }
+                            },
+                            enabled = !probing,
+                        ) { Text("探测 ${GROUP_VARIANTS.size} 种写法") }
+                        groupRows.forEach { (path, code, note) ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                                    .clickable { rawDialog = path to note },
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(path, style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        note.replace("\n", " "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    if (code < 0) "失败" else "HTTP $code",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (code in 200..299) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Gap.m))
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ) {
+                    Column(Modifier.padding(Pad.card)) {
                         Text("底图连通性自检", style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(Gap.xs))
                         Text(
@@ -706,6 +788,20 @@ fun NearbyScreen(
  * 诊断用的只读路径。全部是 GET，不写任何数据；列在这里是为了让结果可复现，
  * 而不是靠我在聊天里转述。
  */
+/**
+ * 群组点位探测：官方地图上的「位置共享群组」圆点，很可能来自某个带 bbox / 半径参数的 /groups 变体。
+ * 这里把可能的参数写法排成一排，谁回了带坐标的群组就用谁；全都没坐标就是真没有。
+ */
+private val GROUP_VARIANTS = listOf(
+    "/api/live-map/groups",
+    "/api/live-map/groups?lat=22.8170&lng=108.3665&radius=2000",
+    "/api/live-map/groups?latitude=22.8170&longitude=108.3665&radius=2000",
+    "/api/live-map/groups?lat=22.8170&lng=108.3665&limit=200",
+    "/api/live-map/groups?scope=map",
+    "/api/live-map/groups/discover",
+    "/api/live-map/groups/nearby?lat=22.8170&lng=108.3665",
+)
+
 private val PROBE_PATHS = listOf(
     "地图数据" to "/api/map",
     "附近群组" to "/api/live-map/groups",
@@ -1081,8 +1177,13 @@ private fun MapTab(
                 Spacer(Modifier.height(Gap.xs))
             }
             Text(
-                "蓝点是公开兽聚（点越大 = 该城市在公开资料里记录到的兽兽越多）；土黄点是你。" +
-                    "个人实时点位在官方端是群组内端到端加密的，服务端都解不开，所以这里没有别人的实时坐标。",
+                if (groupPins.isNotEmpty()) {
+                    "蓝点 = 公开兽聚（越大 = 该城市记录到的兽兽越多）；带光晕的是 ${groupPins.size} 个带坐标的位置共享群组；土黄点是你。" +
+                        "群组成员的实时位置仍是端到端加密，进群才由官方客户端本地解密，本客户端不解。"
+                } else {
+                    "蓝点是公开兽聚（点越大 = 该城市在公开资料里记录到的兽兽越多）；土黄点是你。" +
+                        "位置共享群组只要有坐标就会出现在这里，现在一个都没拿到 —— 去「对照」页跑群组点位探测。"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

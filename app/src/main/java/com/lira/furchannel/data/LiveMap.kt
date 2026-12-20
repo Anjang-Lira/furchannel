@@ -24,6 +24,8 @@ data class MapPoint(
     val accurate: Double? = null,
     /** 聚合权重：同一城市记录到的兽兽数，0 表示不聚合 */
     val weight: Int = 0,
+    /** true = 位置共享群组点位（不是兽聚） */
+    val isGroup: Boolean = false,
 )
 
 object LiveMapParser {
@@ -49,6 +51,9 @@ object LiveMapParser {
         }
         return ""
     }
+
+    /** 供群组点位复用：从对象里刨出 (lat, lng) */
+    fun pointOf(o: JsonObject): Pair<Double, Double>? = dig(o)
 
     /** 从任意层级里刨出 latitude/longitude，最多下潜 3 层 */
     private fun dig(obj: JsonObject, depth: Int = 0): Pair<Double, Double>? {
@@ -178,6 +183,32 @@ object LiveMapList {
                 username = (o["username"] as? JsonPrimitive)?.content.orEmpty(),
                 nickname = (o["nickname"] as? JsonPrimitive)?.content.orEmpty(),
                 avatar = (o["avatar_url"] as? JsonPrimitive)?.content.orEmpty(),
+            )
+        }
+    }
+
+    /**
+     * 只取「带坐标的群组」。某个带 bbox 参数的变体如果给了 location_lat/location_lng，
+     * 这里就能捞出点位；一个都没有就返回空表，界面如实显示没点。
+     */
+    fun groupPoints(raw: String): List<MapPoint> {
+        val root = parseRoot(raw) ?: return emptyList()
+        val arr = (root["groups"] as? JsonArray) ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val p = LiveMapParser.pointOf(o) ?: return@mapNotNull null
+            val name = (o["name"] as? JsonPrimitive)?.content?.ifBlank { null } ?: "位置共享群组"
+            val members = (o["member_count"] as? JsonPrimitive)?.content?.toIntOrNull()
+            val city = (o["location_city"] as? JsonPrimitive)?.content.orEmpty()
+            MapPoint(
+                lat = p.first,
+                lng = p.second,
+                title = name,
+                subtitle = listOfNotNull(
+                    members?.let { "$it 人" },
+                    city.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
+                isGroup = true,
             )
         }
     }
