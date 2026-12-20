@@ -168,6 +168,7 @@ fun MyBadgeEntry(me: Profile, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
     ) {
         Row(

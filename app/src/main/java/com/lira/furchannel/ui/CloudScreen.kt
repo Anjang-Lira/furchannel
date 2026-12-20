@@ -381,7 +381,10 @@ private fun FootprintTab(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(f.asProfile()) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable { onOpenProfile(f.asProfile()) },
                 ) {
                     Row(
                         Modifier.padding(horizontal = Pad.card, vertical = Pad.rowV),
@@ -456,7 +459,10 @@ private fun CardsTab(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
-                modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(c.asProfile()) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable { onOpenProfile(c.asProfile()) },
             ) {
                 Row(
                     Modifier.padding(horizontal = Pad.card, vertical = Pad.rowV),

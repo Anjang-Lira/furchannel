@@ -358,7 +358,10 @@ private fun NoticeRow(n: Notice, onClick: () -> Unit) {
             containerColor = if (n.isRead) MaterialTheme.colorScheme.surfaceContainerLow
             else MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(Pad.card),

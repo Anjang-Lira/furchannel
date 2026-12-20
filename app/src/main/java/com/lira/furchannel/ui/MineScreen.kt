@@ -235,7 +235,10 @@ fun MineScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSocial),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable(onClick = onOpenSocial),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(Pad.card),
@@ -314,7 +317,10 @@ fun MineScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenCloud),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable(onClick = onOpenCloud),
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -527,7 +533,9 @@ private fun CloudTile(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

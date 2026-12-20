@@ -127,6 +127,7 @@ fun RandomScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .onGloballyPositioned { bounds = it.boundsInWindow() }
+                        .clip(MaterialTheme.shapes.large)
                         .clickable { onOpenPost(current, bounds) },
                 ) {
                     if (current.images.isNotEmpty()) {
@@ -198,6 +199,7 @@ fun RandomScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable { onOpenProfile(current.user) },
                 ) {
                     ListItem(
