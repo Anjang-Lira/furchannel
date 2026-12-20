@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Brush
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -87,10 +85,6 @@ fun SettingsScreen(
     onTogglePaw: (Boolean) -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit = {},
     onOpenWebPost: () -> Unit = {},
-    motionEnabled: Boolean = true,
-    onToggleMotion: (Boolean) -> Unit = {},
-    meterEnabled: Boolean = false,
-    onToggleMeter: (Boolean) -> Unit = {},
 ) {
     var page by remember { mutableStateOf(SettingPage.ROOT) }
     val ctx = LocalContext.current
@@ -162,10 +156,6 @@ fun SettingsScreen(
                 onTogglePaw = onTogglePaw,
                 onToggleWebPost = onToggleWebPost,
                 onOpenWebPost = onOpenWebPost,
-                motionEnabled = motionEnabled,
-                onToggleMotion = onToggleMotion,
-                meterEnabled = meterEnabled,
-                onToggleMeter = onToggleMeter,
             )
 
             SettingPage.ABOUT -> AboutPage(
@@ -441,10 +431,6 @@ private fun ExtrasPage(
     onOpenSocial: () -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit,
     onOpenWebPost: () -> Unit,
-    motionEnabled: Boolean = true,
-    onToggleMotion: (Boolean) -> Unit = {},
-    meterEnabled: Boolean = false,
-    onToggleMeter: (Boolean) -> Unit = {},
 ) {
     val planned = listOf(
         Triple("离线全量包裹", "把收藏、时间线与原图打包成可导出的 zip", Icons.Filled.Cached),
@@ -456,39 +442,6 @@ private fun ExtrasPage(
     LazyListScaffold {
         item {
             SectionCard("Beta 扩展", groupColor) {
-                ListItem(
-                    headlineContent = { Text("界面动效") },
-                    supportingContent = {
-                        Text(
-                            if (motionEnabled) {
-                                "卡片错峰进场、骨架屏收成内容、击爪回弹、页面滑动位移都在。关掉只撤动画，布局间距一个不差"
-                            } else {
-                                "已关闭：所有过渡瞬间完成，回到纯静态。打开后卡片按 22ms 错峰上浮、骨架屏收成真实内容"
-                            },
-                        )
-                    },
-                    leadingContent = { Icon(Icons.Filled.Animation, null) },
-                    trailingContent = {
-                        Switch(checked = motionEnabled, onCheckedChange = onToggleMotion)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                ListItem(
-                    headlineContent = { Text("帧耗时浮层") },
-                    supportingContent = {
-                        Text(
-                            if (meterEnabled) "右上角显示最近 40 帧的平均 / 峰值 / 卡顿次数（>32ms 记一次）"
-                            else "打开后右上角浮一个小条：平均帧耗时、峰值、卡顿次数，自己看滑起来稳不稳",
-                        )
-                    },
-                    leadingContent = { Icon(Icons.Filled.Speed, null) },
-                    trailingContent = {
-                        Switch(checked = meterEnabled, onCheckedChange = onToggleMeter)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text("Today 编辑及发布") },
                     supportingContent = {

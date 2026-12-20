@@ -1,6 +1,5 @@
 package com.lira.furchannel.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +18,6 @@ import androidx.compose.ui.Alignment
 import android.content.Intent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -419,18 +417,6 @@ private fun InfoBlock(
 
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 击爪回弹：只在状态真的翻转时弹一次，进页面时不弹
-            val bounce = remember { Animatable(1f) }
-            var prevPawed by remember { mutableStateOf(pawed) }
-            LaunchedEffect(pawed) {
-                if (pawed != prevPawed) {
-                    prevPawed = pawed
-                    if (Motion.enabled && pawed) {
-                        bounce.snapTo(1.5f)
-                        bounce.animateTo(1f, Motion.soft())
-                    }
-                }
-            }
             Row(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -440,12 +426,7 @@ private fun InfoBlock(
             ) {
                 Icon(
                     Icons.Filled.Pets, "击爪",
-                    Modifier
-                        .size(17.dp)
-                        .graphicsLayer {
-                            scaleX = bounce.value
-                            scaleY = bounce.value
-                        },
+                    Modifier.size(17.dp),
                     tint = if (pawed) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
