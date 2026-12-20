@@ -4,15 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,12 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
@@ -43,11 +36,7 @@ import com.lira.furchannel.data.TodayPost
  * 这是 Wear OS 系统应用的标准行为。顶部时间条用官方的 TimeText，风格才跟系统一致。
  */
 @Composable
-fun WearToday(
-    api: FurApi,
-    onOpen: (TodayPost) -> Unit,
-    onAbout: () -> Unit,
-) {
+fun WearToday(api: FurApi, onOpen: (TodayPost) -> Unit) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -94,61 +83,10 @@ fun WearToday(
                         WearPostCard(p) { onOpen(p) }
                     }
                     item { TextAction("刷新今天") { tick++ } }
-                    item { TextAction("关于这个应用") { onAbout() } }
                 }
 
                 TimeText(modifier = Modifier.align(Alignment.TopCenter))
             }
-        }
-    }
-}
-
-@Composable
-private fun WearPostCard(post: TodayPost, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(WearSize.cardCorner),
-        contentPadding = PaddingValues(10.dp),
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WearAvatar(post.user.avatar, WearSize.avatar)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    post.user.displayName.ifBlank { "兽兽" },
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            val img = post.images.firstOrNull()
-            if (!img.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                WearImage(img, WearSize.feedImage, Modifier.fillMaxWidth())
-            }
-
-            if (post.text.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    post.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-            Text(
-                listOfNotNull(
-                    "${post.likes} 击爪".takeIf { post.likes > 0 },
-                    "${post.views} 浏览".takeIf { post.views > 0 },
-                ).joinToString("   ").ifBlank { "点开看全文" },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -172,7 +110,7 @@ private fun OfflineNote() {
 
 /** 手表上按钮太占地方，这类低优先级入口用一行可点文字，跟系统应用的习惯一致 */
 @Composable
-private fun TextAction(label: String, onClick: () -> Unit) {
+fun TextAction(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
