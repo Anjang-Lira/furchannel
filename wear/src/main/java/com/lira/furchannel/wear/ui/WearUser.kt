@@ -148,10 +148,11 @@ fun WearUser(
                 }
             }
 
-            if (!p.intro.isNullOrBlank()) {
+            val intro = p.intro
+            if (!intro.isNullOrBlank()) {
                 item {
                     Text(
-                        p.intro,
+                        intro,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )

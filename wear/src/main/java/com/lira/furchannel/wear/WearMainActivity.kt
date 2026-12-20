@@ -35,7 +35,7 @@ import com.lira.furchannel.wear.ui.WearFavs
 import com.lira.furchannel.wear.ui.WearGather
 import com.lira.furchannel.wear.ui.WearHeat
 import com.lira.furchannel.wear.ui.WearLogin
-import com.lira.furchannel.wear.ui.WearMe
+import com.lira.furchannel.wear.ui.WearMine
 import com.lira.furchannel.wear.ui.WearNavBar
 import com.lira.furchannel.wear.ui.WearPost
 import com.lira.furchannel.wear.ui.WearRandom
@@ -125,7 +125,7 @@ class WearMainActivity : ComponentActivity() {
                                     onOpenSearch = { push(Over.Search) },
                                 )
 
-                                WearTab.Me -> WearMe(
+                                WearTab.Me -> WearMine(
                                     api = api,
                                     me = me,
                                     loggedIn = loggedIn,
