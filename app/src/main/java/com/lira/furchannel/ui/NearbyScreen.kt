@@ -698,51 +698,6 @@ fun NearbyScreen(
                     }
                 }
                 Spacer(Modifier.height(Gap.m))
-                        OutlinedButton(
-                            onClick = {
-                                if (probing) return@OutlinedButton
-                                probing = true
-                                groupRows = emptyList()
-                                scope.launch {
-                                    val acc = ArrayList<Triple<String, Int, String>>()
-                                    GROUP_VARIANTS.forEach { path ->
-                                        val r = runCatching { api.liveProbe(path) }
-                                            .getOrDefault(-1 to "")
-                                        val hasPoint = LiveMapList.groupPoints(r.second).size
-                                        acc += Triple(path, r.first, if (hasPoint > 0) "有坐标 $hasPoint 个" else r.second.take(60))
-                                        groupRows = acc.toList()
-                                    }
-                                    probing = false
-                                }
-                            },
-                            enabled = !probing,
-                        ) { Text("探测 ${GROUP_VARIANTS.size} 种写法") }
-                        groupRows.forEach { (path, code, note) ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                                    .clickable { rawDialog = path to note },
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(path, style = MaterialTheme.typography.labelSmall)
-                                    Text(
-                                        note.replace("\n", " "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(
-                                    if (code < 0) "失败" else "HTTP $code",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (code in 200..299) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(Gap.m))
                 Card(
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
