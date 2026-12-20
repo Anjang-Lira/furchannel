@@ -164,8 +164,9 @@ fun DetailScreen(
                 )
             }
 
+        ListViewport(Modifier.widthIn(max = 1120.dp)) {
         LazyColumn(
-            modifier = Modifier.widthIn(max = 1120.dp).fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = Gap.xl),
         ) {
             /* ---------- 横幅 + 头像 ---------- */
@@ -174,9 +175,7 @@ fun DetailScreen(
                     // 横幅高度跟着列宽走：窄屏 150dp，宽屏最多 260dp，
                     // 不然在 1120dp 的列里会变成一条细带
                     Spacer(Modifier.height(12.dp))
-                    BoxWithConstraints(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    ) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val bannerH = (maxWidth / 4.2f).coerceIn(140.dp, 260.dp)
                     Box(
                         Modifier
@@ -200,7 +199,7 @@ fun DetailScreen(
                         }
                     }
                     }
-                    Column(Modifier.padding(horizontal = 16.dp)) {
+                    Column {
                         Box(Modifier.offset(y = (-36).dp)) {
                             Surface(
                                 shape = CircleShape,
@@ -263,7 +262,6 @@ fun DetailScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
                         .offset(y = (-14).dp),
                 ) {
                     Row(
@@ -292,7 +290,6 @@ fun DetailScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
                         .offset(y = (-6).dp),
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -408,7 +405,6 @@ fun DetailScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
                         .offset(y = (-6).dp),
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -484,7 +480,6 @@ fun DetailScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
                             .animateContentSize()
                             .clickable { introExpanded = !introExpanded },
                     ) {
@@ -510,7 +505,7 @@ fun DetailScreen(
 
             if (p.interests.isNotEmpty()) {
                 item("interests") {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Column(Modifier.padding(vertical = 12.dp)) {
                         Text(
                             "兴趣",
                             style = MaterialTheme.typography.titleSmall,
@@ -533,7 +528,6 @@ fun DetailScreen(
                     Column {
                         SectionTitle("兽设", "${p.characters.size} 个")
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(Gap.m),
                         ) {
                             items(p.characters, key = { it.id.ifBlank { it.name } }) { c ->
@@ -550,7 +544,6 @@ fun DetailScreen(
                     Column {
                         SectionTitle("返图空间", "${p.images.size} 张")
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(Gap.m),
                         ) {
                             items(p.images) { url ->
@@ -581,7 +574,7 @@ fun DetailScreen(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             ),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column {
                                 p.socials.take(8).forEachIndexed { i, s ->
@@ -620,7 +613,7 @@ fun DetailScreen(
 
             /* ---------- 时间线 ---------- */
             item("tl-title") {
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
+                Column(Modifier.padding(top = 16.dp, bottom = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("时间线", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.weight(1f))
@@ -649,7 +642,7 @@ fun DetailScreen(
 
                 timeline.isEmpty() -> item("tl-empty") {
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(
@@ -672,7 +665,7 @@ fun DetailScreen(
 
                 else -> {
                     items(timeline, key = { it.id }) { post ->
-                        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Box(Modifier.padding(vertical = 6.dp)) {
                             PostCard(
                                 post = post,
                                 onClick = { origin -> onOpenPost(post, origin) },
@@ -711,13 +704,14 @@ fun DetailScreen(
             }
         }
         }
+        }
     }
 }
 
 @Composable
 private fun SectionTitle(title: String, trailing: String?) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium)

@@ -805,12 +805,14 @@ private fun InfoRow(label: String, value: String) {
 
 @Composable
 private fun LazyListScaffold(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    androidx.compose.foundation.lazy.LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
-        verticalArrangement = Arrangement.spacedBy(Gap.m),
-        content = content,
-    )
+    ListViewport {
+        androidx.compose.foundation.lazy.LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+            verticalArrangement = Arrangement.spacedBy(Gap.m),
+            content = content,
+        )
+    }
 }
 
 private fun cacheSizeText(ctx: Context): String {

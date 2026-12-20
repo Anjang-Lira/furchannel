@@ -160,6 +160,7 @@ fun PostDetailScreen(
             val twoPane = maxWidth >= 880.dp && live.images.size == 1
             val heroHeight = (maxHeight * 0.68f).coerceIn(280.dp, 720.dp)
 
+            ListViewport {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = Gap.xl),
@@ -180,7 +181,7 @@ fun PostDetailScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
+                                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(28.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
@@ -274,12 +275,12 @@ fun PostDetailScreen(
 
                 if (more.isNotEmpty()) {
                     item("more-title") {
-                        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+                        HorizontalDivider(Modifier.padding(horizontal = 4.dp))
                         Text(
                             "更多探索",
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(
-                                start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp,
+                                start = 4.dp, end = 4.dp, top = 16.dp, bottom = 6.dp,
                             ),
                         )
                     }
@@ -287,7 +288,7 @@ fun PostDetailScreen(
                         // 两栏详情下「更多探索」也铺成两列，别在宽屏里又缩成一条
                         items(more.chunked(2)) { pair ->
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 pair.forEach { p ->
@@ -309,7 +310,7 @@ fun PostDetailScreen(
                                     Modifier
                                         .widthIn(max = 680.dp)
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        .padding(vertical = 6.dp),
                                 ) {
                                     PostCard(
                                         post = p,
@@ -323,6 +324,7 @@ fun PostDetailScreen(
                 }
             }
         }
+            }
     }
 }
 

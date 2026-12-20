@@ -670,7 +670,7 @@ fun AppRoot(
 /** 每页统一的大标题头（M3 headlineMedium），随列表一起滚 */
 @Composable
 internal fun ScreenHeader(title: String, subtitle: String? = null) {
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp)) {
+    Column(Modifier.padding(start = Pad.screen, end = Pad.screen, top = 12.dp, bottom = 4.dp)) {
         Text(title, style = MaterialTheme.typography.headlineMedium)
         if (!subtitle.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))

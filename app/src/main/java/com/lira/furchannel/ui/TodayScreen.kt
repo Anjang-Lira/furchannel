@@ -188,7 +188,7 @@ fun TodayScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+            Modifier.fillMaxWidth().padding(start = Pad.screen, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -319,13 +319,8 @@ fun TodayScreen(
             modifier = Modifier.weight(1f),
         ) {
             // 视口按卡片宽度内缩、顶边给 20dp 圆角：内容滑到这条线时，
-            // 切口两端顺着卡片圆角收进去，而不是被一刀切平
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = Pad.screen)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
-            ) {
+            // 切口两端顺着卡片圆角收进去，而不是被一刀切平（与其它页面同一个外壳）
+            ListViewport {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),

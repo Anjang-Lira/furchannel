@@ -215,9 +215,10 @@ fun ComposerScreen(
             }
         }
 
+        ListViewport(Modifier.weight(1f)) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
+            contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             /* ---------- 正文 ---------- */
@@ -574,6 +575,7 @@ fun ComposerScreen(
             }
         }
     }
+        }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
