@@ -42,6 +42,7 @@ import com.lira.furchannel.data.NearbyGathering
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
 import okhttp3.OkHttpClient
@@ -177,16 +178,24 @@ fun TileMapView(
         val y1 = floor((cwy + spanY / 2) / TILE_PX).toInt()
 
         LaunchedEffect(tileZ, x0, x1, y0, y1) {
-            val keys = ArrayList<Triple<Int, Int, Int>>()
+            val need = ArrayList<Triple<Int, Int, Int>>()
             for (x in x0..x1) {
                 for (y in y0..y1) {
-                    if (!tiles.containsKey("$tileZ/$x/$y")) keys += Triple(tileZ, x, y)
+                    if (!tiles.containsKey("$tileZ/$x/$y")) need.add(Triple(tileZ, x, y))
                 }
             }
-            val loaded = keys.map { (z, x, y) ->
-                async { Triple("$z/$x/$y", fetcher.load(z, x, y)) }
-            }.awaitAll()
-            loaded.forEach { (k, bmp) -> if (bmp != null) tiles[k] = bmp }
+            if (need.isEmpty()) return@LaunchedEffect
+            coroutineScope {
+                val jobs = need.map { t ->
+                    async { t to fetcher.load(t.first, t.second, t.third) }
+                }
+                val done = jobs.awaitAll()
+                done.forEach { pair ->
+                    val t = pair.first
+                    val bmp = pair.second
+                    if (bmp != null) tiles["${t.first}/${t.second}/${t.third}"] = bmp
+                }
+            }
         }
 
         Canvas(
