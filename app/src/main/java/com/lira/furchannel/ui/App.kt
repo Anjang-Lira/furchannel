@@ -142,6 +142,29 @@ fun AppRoot(
             webFeed.destroy()
         }
     }
+
+    // 两个隐藏 WebView 各自都要占几十兆（Chromium 那套东西不会因为只有 1dp 就变小）。
+    // 切到后台就没有抓取的必要了，直接把宿主拆掉，回前台再建 ——
+    // 比让系统把整个进程回收掉要划算得多。
+    val hostLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var webHostsOn by remember { mutableStateOf(true) }
+    DisposableEffect(hostLifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> webHostsOn = true
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> webHostsOn = false
+                else -> Unit
+            }
+        }
+        hostLifecycle.addObserver(obs)
+        onDispose { hostLifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(webHostsOn) {
+        if (!webHostsOn) {
+            webFeed.destroy()
+            probe.destroy()
+        }
+    }
     LaunchedEffect(loggedIn) { probe.setToken(api.token) }
 
     val openWeb: (String) -> Unit = { url ->
@@ -646,21 +669,23 @@ fun AppRoot(
             }
         }
 
-        // 第二个隐藏宿主：网页版今天的渲染器（不进可视树，1dp 且裁剪）
-        Box(Modifier.size(1.dp).clipToBounds().graphicsLayer { alpha = 0f }) {
-            AndroidView(
-                factory = { webFeed.create() },
-                modifier = Modifier.size(1.dp),
-            )
-        }
+        if (webHostsOn) {
+            // 第二个隐藏宿主：网页版今天的渲染器（不进可视树，1dp 且裁剪）
+            Box(Modifier.size(1.dp).clipToBounds().graphicsLayer { alpha = 0f }) {
+                AndroidView(
+                    factory = { webFeed.create() },
+                    modifier = Modifier.size(1.dp),
+                )
+            }
 
-        // 不可见的网页读取宿主：1dp、整层 alpha=0 且裁剪。
-        // 只写 size(1.dp) 时 WebView 的白底会盖住整个内容区（四个页面「能点但全白」就是它）。
-        Box(Modifier.size(1.dp).clipToBounds().graphicsLayer { alpha = 0f }) {
-            AndroidView(
-                factory = { probe.create() },
-                modifier = Modifier.size(1.dp),
-            )
+            // 不可见的网页读取宿主：1dp、整层 alpha=0 且裁剪。
+            // 只写 size(1.dp) 时 WebView 的白底会盖住整个内容区（四个页面「能点但全白」就是它）。
+            Box(Modifier.size(1.dp).clipToBounds().graphicsLayer { alpha = 0f }) {
+                AndroidView(
+                    factory = { probe.create() },
+                    modifier = Modifier.size(1.dp),
+                )
+            }
         }
     }
 }

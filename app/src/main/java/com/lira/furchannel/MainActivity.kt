@@ -2,6 +2,7 @@ package com.lira.furchannel
 
 import android.app.Activity
 import android.content.Context
+import android.content.ComponentCallbacks2
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
@@ -22,6 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import coil.Coil
+import coil.ImageLoader
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Vdp
@@ -38,6 +43,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingLink = intent?.data
+
+        // Coil 默认会拿可用内存的四分之一做图片内存缓存，卡片流一多就顶上去。
+        // 压到 12%、磁盘 128MB：图片是这里唯一会无上限增长的东西。
+        Coil.setImageLoader(
+            ImageLoader.Builder(applicationContext)
+                .memoryCache {
+                    MemoryCache.Builder(applicationContext)
+                        .maxSizePercent(0.12)
+                        .build()
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(cacheDir.resolve("image_cache"))
+                        .maxSizeBytes(128L * 1024 * 1024)
+                        .build()
+                }
+                .build(),
+        )
 
         setContent {
             val ctx = LocalContext.current.applicationContext
@@ -149,6 +172,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingLink = intent.data
+    }
+
+    /**
+     * 系统开始紧张时主动交还图片缓存。
+     * 不清的话，后台待久了这块内存一直挂着，下次回前台反而更容易被整进程回收。
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { Coil.imageLoader(this).memoryCache?.clear() }
+        }
     }
 }
 
