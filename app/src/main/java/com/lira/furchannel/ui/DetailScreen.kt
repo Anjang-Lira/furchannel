@@ -173,8 +173,11 @@ fun DetailScreen(
                 Column {
                     // 横幅高度跟着列宽走：窄屏 150dp，宽屏最多 260dp，
                     // 不然在 1120dp 的列里会变成一条细带
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val bannerH = (maxWidth / 4.2f).coerceIn(150.dp, 260.dp)
+                    Spacer(Modifier.height(12.dp))
+                    BoxWithConstraints(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                    val bannerH = (maxWidth / 4.2f).coerceIn(140.dp, 260.dp)
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -197,7 +200,7 @@ fun DetailScreen(
                         }
                     }
                     }
-                    Column(Modifier.padding(horizontal = 20.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
                         Box(Modifier.offset(y = (-36).dp)) {
                             Surface(
                                 shape = CircleShape,
@@ -481,7 +484,7 @@ fun DetailScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                            .padding(horizontal = 16.dp)
                             .animateContentSize()
                             .clickable { introExpanded = !introExpanded },
                     ) {
@@ -617,7 +620,7 @@ fun DetailScreen(
 
             /* ---------- 时间线 ---------- */
             item("tl-title") {
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp)) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("时间线", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.weight(1f))
@@ -714,7 +717,7 @@ fun DetailScreen(
 @Composable
 private fun SectionTitle(title: String, trailing: String?) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium)
