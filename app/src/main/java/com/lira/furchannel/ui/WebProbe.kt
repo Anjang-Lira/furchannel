@@ -39,8 +39,6 @@ class WebProbe(private val ctx: Context) {
         w.settings.javaScriptEnabled = true
         w.settings.domStorageEnabled = true
         w.settings.userAgentString = FurApi.UA
-        // 这里只读 innerText，图一张都不用下 —— 之前整页图片都会解码进内存
-        w.settings.blockNetworkImage = true
         w.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView, url: String?) {
                 val t = token

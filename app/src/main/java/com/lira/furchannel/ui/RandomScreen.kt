@@ -107,6 +107,7 @@ fun RandomScreen(
             return@Column
         }
 
+        ListViewport(Modifier.weight(1f)) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         ) {
@@ -125,7 +126,7 @@ fun RandomScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(vertical = 8.dp)
                         .onGloballyPositioned { bounds = it.boundsInWindow() }
                         .clip(MaterialTheme.shapes.large)
                         .clickable { onOpenPost(current, bounds) },
@@ -198,7 +199,7 @@ fun RandomScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .padding(vertical = 4.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .clickable { onOpenProfile(current.user) },
                 ) {
@@ -236,7 +237,7 @@ fun RandomScreen(
             }
 
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
                 FilledTonalButton(
@@ -259,8 +260,8 @@ fun RandomScreen(
                 "池子来自 /api/today/feed 与 /api/today/explore，每次进页面重新洗牌",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.padding(horizontal = 16.dp),
             )
+        }
         }
     }
 }
