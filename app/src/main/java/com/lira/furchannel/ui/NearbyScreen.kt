@@ -362,9 +362,9 @@ fun NearbyScreen(
         kotlinx.coroutines.delay(320)
         val uuid = g.uuid.ifBlank { g.id }
         val c = mapCenter ?: (31.0 to 110.0)
-        val dLng = 360.0 / kotlin.math.pow(2.0, mapZoom.toDouble()) * 1.6
+        val dLng = 360.0 / Math.pow(2.0, mapZoom.toDouble()) * 1.6
         val dLat = dLng * 0.6
-        val z = kotlin.math.roundToInt(mapZoom)
+        val z = Math.round(mapZoom)
         val paths = listOf(
             "/api/live-map/locations?group_uuid=$uuid&zoom=$z",
             "/api/live-map/locations?group_uuid=$uuid",
