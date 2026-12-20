@@ -507,22 +507,6 @@ class FurApi(private val ctx: Context) {
     )
 
     /**
-     * live-map 的原始探测：不解析、不缓存、不吞错误，
-     * 返回 (HTTP 码, 原文)，让界面如实显示服务端说了什么。
-     * 这一族接口在官方 App 里还带 x-api-sign / x-strong-sign 签名，本客户端不复刻。
-     */
-    suspend fun liveProbe(path: String): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val b = Request.Builder()
-            .url(BASE + path)
-            .header("Accept", "application/json")
-            .header("Cache-Control", "no-cache")
-        token?.takeIf { it.isNotBlank() }?.let { b.header("Authorization", "Bearer $it") }
-        http.newCall(b.build()).execute().use { resp ->
-            resp.code to resp.body?.string().orEmpty()
-        }
-    }
-
-    /**
      * 对任意绝对地址做一次只读探测，返回 (HTTP 码, 字节数, 前 120 字)。
      * 目前只给「底图连通性自检」用：判断这台手机上哪家瓦片源能通。
      */

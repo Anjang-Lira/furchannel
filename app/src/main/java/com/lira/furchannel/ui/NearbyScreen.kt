@@ -15,17 +15,10 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import com.lira.furchannel.data.JsonShape
-import com.lira.furchannel.data.LiveMapParser
 import com.lira.furchannel.data.MapPoint
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.OutlinedTextField
 import coil.compose.AsyncImage
-import com.lira.furchannel.data.LiveMapList
-import com.lira.furchannel.data.CityCluster
-import com.lira.furchannel.data.CityIndex
-import com.lira.furchannel.data.LmLoc
-import com.lira.furchannel.data.LmGroup
-import com.lira.furchannel.data.LmUser
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -130,35 +123,8 @@ fun NearbyScreen(
     var mapCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var picked by remember { mutableStateOf<MapPoint?>(null) }
     var heat by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    var groupPins by remember { mutableStateOf<List<MapPoint>>(emptyList()) }
-    var groupRows by remember {
-        mutableStateOf<List<Triple<String, Int, String>>>(emptyList())
-    }
-    var groupKeys by remember { mutableStateOf<List<String>>(emptyList()) }
-    var groupCityRows by remember {
-        mutableStateOf<List<Triple<String, String, Int>>>(emptyList())
-    }
-    var memberRows by remember { mutableStateOf<List<LmLoc>>(emptyList()) }
-    var mapGroups by remember { mutableStateOf<List<LmGroup>>(emptyList()) }
-    var entered by remember { mutableStateOf<LmGroup?>(null) }
-    var memberPins by remember { mutableStateOf<List<MapPoint>>(emptyList()) }
-    var memStatus by remember { mutableStateOf("未加载") }
-    var groupMemberLocs by remember { mutableStateOf<List<LmLoc>>(emptyList()) }
-    val clusters = remember(memberRows, groupMemberLocs) {
-        (memberRows + groupMemberLocs)
-            .filter { it.city.isNotBlank() }
-            .groupBy { it.city.trim() }
-            .mapNotNull { (city, list) ->
-                val c = CityIndex.find(city) ?: return@mapNotNull null
-                CityCluster(c.name, c.lat, c.lng, list.size)
-            }
-            .sortedByDescending { it.count }
-    }
     var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var rawMode by remember { mutableStateOf(false) }
-    var probeRows by remember {
-        mutableStateOf<List<Triple<String, String, Pair<Int, String>>>>(emptyList())
-    }
     var tileRows by remember {
         mutableStateOf<List<Triple<String, Int, Int>>>(emptyList())
     }
@@ -266,32 +232,6 @@ fun NearbyScreen(
         list = found.values.sortedBy { it.distanceKm }
         if (list.isEmpty() && err == null) err = null
         loading = false
-    }
-
-    // 群组点位探测：已关停，不请求任何 live-map 接口
-    LaunchedEffect(loggedIn) {
-        groupPins = emptyList()
-        groupRows = emptyList()
-        groupKeys = emptyList()
-        groupCityRows = emptyList()
-        memberRows = emptyList()
-    }
-
-    // 地图页的「位置共享群组」入口（已关停，不请求）
-    LaunchedEffect(loggedIn, LIVE_MAP_POINTS_ENABLED) {
-        if (!LIVE_MAP_POINTS_ENABLED) return@LaunchedEffect
-        if (!loggedIn) return@LaunchedEffect
-        val r = runCatching { api.liveProbe("/api/live-map/groups") }.getOrDefault(-1 to "")
-        if (r.first in 200..299) mapGroups = LiveMapList.groups(r.second)
-    }
-
-    // 进群点位加载：已关停
-    LaunchedEffect(entered?.uuid, LIVE_MAP_POINTS_ENABLED) {
-        if (!LIVE_MAP_POINTS_ENABLED) {
-            memberPins = emptyList()
-            memStatus = "官方未开放"
-            return@LaunchedEffect
-        }
     }
 
     // 城市聚合：把公开资料里出现的所在地，按兽聚城市名数一遍（纯公开信息，不涉及任何位置共享）
@@ -451,26 +391,11 @@ fun NearbyScreen(
                 myPos = coords,
                 selected = picked,
                 onSelect = { picked = it },
-                groupCount = 0,
-                clusters = emptyList(),
-                mapGroups = emptyList(),
-                entered = null,
-                onEnter = {},
-                onExit = {},
-                memStatus = "官方未开放",
             )
         }
 
         if (tab == 2) {
-            GroupsTab(
-                api = api,
-                loggedIn = loggedIn,
-                onOpenProfile = onOpenWeb,
-                probeRows = groupRows,
-                probeKeys = groupKeys,
-                cityRows = groupCityRows,
-                members = memberRows,
-            )
+            GroupsTab()
         }
 
         if (tab == 0) {
@@ -616,95 +541,6 @@ fun NearbyScreen(
                     ),
                 ) {
                     Column(Modifier.padding(Pad.card)) {
-                        Text("批量诊断 live-map", style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(Gap.xs))
-                        Text(
-                            if (loggedIn) {
-                                "带你自己的令牌依次请求下面这些路径，服务端回什么就显示什么。没有任何一条会写数据。"
-                            } else {
-                                "未登录时一律 401「未提供认证令牌」。登录后再跑一次，就知道你的令牌能不能读这些数据。"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(Gap.m))
-                        FilledTonalButton(
-                            onClick = {
-                                if (probing) return@FilledTonalButton
-                                probing = true
-                                probeRows = emptyList()
-                                scope.launch {
-                                    val acc = ArrayList<Triple<String, String, Pair<Int, String>>>()
-                                    PROBE_PATHS.forEach { (label, path) ->
-                                        val r = runCatching { api.liveProbe(path) }
-                                            .getOrDefault(-1 to "请求本身失败")
-                                        acc += Triple(label, path, r)
-                                        probeRows = acc.toList()
-                                    }
-                                    probing = false
-                                }
-                            },
-                            enabled = !probing,
-                        ) {
-                            if (probing) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            } else {
-                                Text("开始诊断（${PROBE_PATHS.size} 条）")
-                            }
-                        }
-                        if (probeRows.isNotEmpty()) {
-                            Spacer(Modifier.height(Gap.m))
-                            probeRows.forEach { (label, path, res) ->
-                                val (code, body) = res
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                                        .clickable { rawDialog = path to body },
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(label, style = MaterialTheme.typography.bodyMedium)
-                                        Text(
-                                            path,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        if (body.isNotBlank()) {
-                                            Text(
-                                                body.take(120).replace("\n", " "),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        if (code < 0) "失败" else "HTTP $code",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = when {
-                                            code in 200..299 -> MaterialTheme.colorScheme.primary
-                                            code < 0 -> MaterialTheme.colorScheme.error
-                                            code == 401 || code == 403 -> MaterialTheme.colorScheme.error
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(start = Gap.s),
-                                    )
-                                }
-                                HorizontalDivider(
-                                    Modifier.padding(vertical = 2.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(Gap.m))
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                ) {
-                    Column(Modifier.padding(Pad.card)) {
                         Text("底图连通性自检", style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(Gap.xs))
                         Text(
@@ -771,30 +607,6 @@ fun NearbyScreen(
  * 诊断用的只读路径。全部是 GET，不写任何数据；列在这里是为了让结果可复现，
  * 而不是靠我在聊天里转述。
  */
-/**
- * 群组点位探测：官方地图上的「位置共享群组」圆点，很可能来自某个带 bbox / 半径参数的 /groups 变体。
- * 这里把可能的参数写法排成一排，谁回了带坐标的群组就用谁；全都没坐标就是真没有。
- */
-/**
- * 位置共享群组点位：已关停。
- * 服务端只有密文，密钥在成员客户端之间协商；第三方客户端没有合规路径拿到坐标。
- * 该功能不再请求任何接口，只在界面上留一行占位。
- */
-private const val LIVE_MAP_POINTS_ENABLED = false
-
-private val GROUP_VARIANTS = listOf(
-    "/api/live-map/groups",
-    "/api/live-map/groups?lat=22.8170&lng=108.3665&radius=2000",
-    "/api/live-map/groups?latitude=22.8170&longitude=108.3665&radius=2000",
-    "/api/live-map/groups?lat=22.8170&lng=108.3665&limit=200",
-    "/api/live-map/groups?scope=map",
-    "/api/live-map/groups/discover",
-    "/api/live-map/groups/nearby?lat=22.8170&lng=108.3665",
-)
-
-private val PROBE_PATHS = listOf(
-    "兽聚全量" to "/api/destinations/gatherings/search?q=&limit=45",
-)
 
 /** 没有定位时的默认中心：南宁 */
 private val NANNING = 22.8170 to 108.3665
@@ -966,15 +778,9 @@ private fun GatheringCard(g: NearbyGathering, onClick: () -> Unit) {
 @Composable
 private fun CapabilityTable() {
     val rows = listOf(
-        Triple("附近兽聚", "GET /api/gatherings/nearby（服务端忽略坐标与半径）", "可用"),
+        Triple("附近兽聚", "GET /api/gatherings/nearby", "可用"),
         Triple("地图底图", "OpenStreetMap 公开瓦片", "可用"),
-        Triple("附近群组", "/api/live-map/groups", "需官方请求签名"),
-        Triple("附近的人", "/api/live-map/users/search", "需官方请求签名"),
-        Triple("全世界用户坐标", "/api/map + /live-map/locations", "未验证，下方自测"),
-        Triple("雷达", "/api/radar/v2/*", "需 FurBeacon 硬件证明"),
-        Triple("共鸣", "BLE 本地发现", "需原生蓝牙协议"),
-        Triple("精确定位共享", "/live-map/precision/direct/start", "故意不做"),
-        Triple("位置共享法律同意", "/live-map/settings/legal-consent", "只能在官方 App 内"),
+        Triple("位置共享群组点位", "官方地图专属", "官方未开放"),
     )
     Card(
         shape = MaterialTheme.shapes.large,
@@ -1095,13 +901,6 @@ private fun MapTab(
     myPos: Pair<Double, Double>?,
     selected: MapPoint?,
     onSelect: (MapPoint?) -> Unit,
-    groupCount: Int,
-    clusters: List<CityCluster>,
-    mapGroups: List<LmGroup>,
-    entered: LmGroup?,
-    onEnter: (LmGroup) -> Unit,
-    onExit: () -> Unit,
-    memStatus: String,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -1128,7 +927,6 @@ private fun MapTab(
                 center = center,
                 zoom = zoom,
                 markers = pins,
-                clusters = clusters,
                 myPos = myPos,
                 onPan = { dx, dy -> onCenter(panCenter(center, zoom, dx, dy)) },
                 onZoom = onZoom,
@@ -1137,26 +935,7 @@ private fun MapTab(
             )
         }
 
-        Column(Modifier.fillMaxWidth().padding(horizontal = Pad.screen)) {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Text("位置共享群组", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "官方未开放。成员点位在服务端只有密文，密钥在成员客户端之间协商，" +
-                            "第三方客户端没有可用的读取路径，本页不再请求相关接口。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(Gap.xs))
-        }
+        // 位置共享群组点位：官方未开放，故此处不设入口
         Column(Modifier.fillMaxWidth().padding(Pad.screen)) {
             val p = selected
             if (p != null) {
@@ -1191,270 +970,22 @@ private fun MapTab(
     }
 }
 
-/* ---------------- 群组（live-map 只读） ---------------- */
+/* ---------------- 群组（官方未开放） ---------------- */
 
+/**
+ * 位置共享群组的成员点位：官方未开放。
+ * 服务端只有密文，密钥在成员客户端之间协商，第三方没有可读取的路径 —— 整块已移除，不再请求任何接口。
+ */
 @Composable
-private fun GroupsTab(
-    api: FurApi,
-    loggedIn: Boolean,
-    onOpenProfile: (String) -> Unit,
-    probeRows: List<Triple<String, Int, String>>,
-    probeKeys: List<String>,
-    cityRows: List<Triple<String, String, Int>>,
-    members: List<LmLoc>,
-) {
-    val scope = rememberCoroutineScope()
-    var groups by remember { mutableStateOf<List<LmGroup>?>(null) }
-    var groupsErr by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var users by remember { mutableStateOf<List<LmUser>?>(null) }
-    var userLoading by remember { mutableStateOf(false) }
-
-    fun loadGroups() {
-        if (!loggedIn || loading) return
-        loading = true
-        groupsErr = null
-        scope.launch {
-            runCatching { api.liveProbe("/api/live-map/groups") }
-                .onSuccess { (code, body) ->
-                    if (code in 200..299) {
-                        groups = LiveMapList.groups(body)
-                    } else {
-                        groupsErr = "HTTP $code"
-                    }
-                }
-                .onFailure { groupsErr = it.message ?: "请求失败" }
-            loading = false
-        }
-    }
-
-    fun searchUsers() {
-        if (!loggedIn || userLoading || query.isBlank()) return
-        userLoading = true
-        scope.launch {
-            runCatching { api.liveProbe("/api/live-map/users/search?q=" + query.trim()) }
-                .onSuccess { (code, body) ->
-                    users = if (code in 200..299) LiveMapList.users(body) else emptyList()
-                }
-                .onFailure { users = emptyList() }
-            userLoading = false
-        }
-    }
-
-    LaunchedEffect(loggedIn) { if (groups == null) loadGroups() }
-
-    LazyColumn(
-        contentPadding = PaddingValues(
-            start = Pad.screen, end = Pad.screen, top = Gap.m, bottom = Gap.xl,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Gap.m),
+private fun GroupsTab() {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = Pad.screen, vertical = Gap.l),
     ) {
-        item("note") {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(Modifier.padding(Pad.card)) {
-                    Text("为什么地图上没有别人的点", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(Gap.xs))
-                    Text(
-                        "群组接口返回的每个群组都带一组 e2ee 字段（算法 aes-256-gcm-bootstrap-v1、" +
-                            "key_id、key_fingerprint），成员位置是群内端到端加密上报的：服务端存的是密文，" +
-                            "只有持群密钥的成员客户端能解。所以这里能拿到的是名单和成员数，不是坐标。" +
-                            "要画点就得自己实现他们的密钥协商与解密 —— 那属于拆别人的隐私保护，本客户端不做。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        item("probe") {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(Modifier.padding(Pad.card)) {
-                    Text("位置共享群组点位", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(Gap.xs))
-                    Text(
-                        "官方未开放。成员位置是群内端到端加密上报的，服务端只存密文，" +
-                            "密钥在成员客户端之间协商，第三方客户端没有合规的读取路径 —— " +
-                            "这块功能已关停，不再请求任何接口。下面只剩公开的群组名单。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        if (!loggedIn) {
-            item("login") { EmptyHint("登录后可以读取你加入的位置共享群组（只读）") }
-        } else if (loading) {
-            item("loading") {
-                Box(Modifier.fillMaxWidth().padding(Gap.l), Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                }
-            }
-        } else if (groupsErr != null) {
-            item("err") {
-                ErrCard("群组读取失败：${groupsErr}") { groupsErr = null; loadGroups() }
-            }
-        } else {
-            val gs = groups.orEmpty()
-            item("count") { SectionLabel("我加入的群组 ${gs.size} 个") }
-            items(gs, key = { it.uuid.ifBlank { it.id } }) { g ->
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(Pad.card)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                g.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "${g.memberCount} 人",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Spacer(Modifier.height(Gap.xs))
-                        Text(
-                            listOfNotNull(
-                                g.code.takeIf { it.isNotBlank() }?.let { "群号 $it" },
-                                LiveMapList.roleLabel(g.myRole).takeIf { it.isNotBlank() },
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(Gap.s))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "我的共享粒度：${LiveMapList.granularityLabel(g.myGranularity)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (g.e2eeAlgorithm.isNotBlank()) {
-                                Text(
-                                    "端到端加密",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                )
-                            }
-                        }
-                        if (g.previews.isNotEmpty()) {
-                            Spacer(Modifier.height(Gap.s))
-                            Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs)) {
-                                g.previews.take(4).forEach { url ->
-                                    AsyncImage(
-                                        model = url,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(AvatarSize.row)
-                                            .clip(CircleShape),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item("search") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(Pad.card)) {
-                        Text("按昵称找用户", style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(Gap.xs))
-                        Text(
-                            "这是搜索接口，不是「附近的人」：返回 username / nickname / avatar_url，" +
-                                "没有任何坐标字段，所以不会出现在地图上。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(Gap.s))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                singleLine = true,
-                                placeholder = { Text("昵称关键词") },
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(Gap.s))
-                            FilledTonalButton(onClick = { searchUsers() }, enabled = !userLoading) {
-                                Text(if (userLoading) "…" else "搜索")
-                            }
-                        }
-                        users?.let { list ->
-                            if (list.isEmpty()) {
-                                Spacer(Modifier.height(Gap.s))
-                                Text(
-                                    "没有结果",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            } else {
-                                Spacer(Modifier.height(Gap.s))
-                                list.take(20).forEach { u ->
-                                    Row(
-                                        Modifier.fillMaxWidth()
-                                            .clickable { onOpenProfile(u.username) }
-                                            .padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (u.avatar.isNotBlank()) {
-                                            AsyncImage(
-                                                model = u.avatar,
-                                                contentDescription = null,
-                                                modifier = Modifier
-                                                    .size(AvatarSize.row)
-                                                    .clip(CircleShape),
-                                            )
-                                        } else {
-                                            Box(
-                                                Modifier.size(AvatarSize.row).clip(CircleShape),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text("兽", style = MaterialTheme.typography.labelSmall)
-                                            }
-                                        }
-                                        Spacer(Modifier.width(Gap.m))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                u.nickname.ifBlank { u.username },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                            Text(
-                                                "@${u.username}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        Text(
+            "位置共享群组点位 · 官方未开放",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
+
