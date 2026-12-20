@@ -162,6 +162,10 @@ fun SettingsScreen(
                 onTogglePaw = onTogglePaw,
                 onToggleWebPost = onToggleWebPost,
                 onOpenWebPost = onOpenWebPost,
+                motionEnabled = motionEnabled,
+                onToggleMotion = onToggleMotion,
+                meterEnabled = meterEnabled,
+                onToggleMeter = onToggleMeter,
             )
 
             SettingPage.ABOUT -> AboutPage(
@@ -437,6 +441,10 @@ private fun ExtrasPage(
     onOpenSocial: () -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit,
     onOpenWebPost: () -> Unit,
+    motionEnabled: Boolean = true,
+    onToggleMotion: (Boolean) -> Unit = {},
+    meterEnabled: Boolean = false,
+    onToggleMeter: (Boolean) -> Unit = {},
 ) {
     val planned = listOf(
         Triple("离线全量包裹", "把收藏、时间线与原图打包成可导出的 zip", Icons.Filled.Cached),
