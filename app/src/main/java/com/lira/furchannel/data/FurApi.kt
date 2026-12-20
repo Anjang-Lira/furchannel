@@ -479,6 +479,39 @@ class FurApi(private val ctx: Context) {
         }
     }
 
+    /* ---------- 附近（实验扩展） ---------- */
+
+    /**
+     * 附近的公开兽聚。匿名可读（实测 200），按距离由调用方排序。
+     * 注意：服务端会忽略 limit，只认 radius（km），所以这里给大一点再本地裁。
+     */
+    suspend fun nearbyGatherings(
+        lat: Double,
+        lng: Double,
+        radiusKm: Int = 3000,
+        limit: Int = 60,
+    ): String = getRaw(
+        "/api/gatherings/nearby?lat=$lat&lng=$lng&radius=$radiusKm&limit=$limit",
+        auth = false,
+        noCache = true,
+    )
+
+    /**
+     * live-map 的原始探测：不解析、不缓存、不吞错误，
+     * 返回 (HTTP 码, 原文)，让界面如实显示服务端说了什么。
+     * 这一族接口在官方 App 里还带 x-api-sign / x-strong-sign 签名，本客户端不复刻。
+     */
+    suspend fun liveProbe(path: String): Pair<Int, String> = withContext(Dispatchers.IO) {
+        val b = Request.Builder()
+            .url(BASE + path)
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-cache")
+        token?.takeIf { it.isNotBlank() }?.let { b.header("Authorization", "Bearer $it") }
+        http.newCall(b.build()).execute().use { resp ->
+            resp.code to resp.body?.string().orEmpty()
+        }
+    }
+
     /* ---------- 社交扩展：通知中心 + 扩列 ---------- */
 
     /**

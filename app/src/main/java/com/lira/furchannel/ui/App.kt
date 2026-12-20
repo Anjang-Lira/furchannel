@@ -79,6 +79,8 @@ private sealed interface Overlay {
     data object Cloud : Overlay
     /** 扩展：社交（通知中心 + 扩列） */
     data object Social : Overlay
+    /** 扩展：附近（实验，带免责门槛） */
+    data object Nearby : Overlay
 }
 
 @Composable
@@ -97,6 +99,10 @@ fun AppRoot(
     onToggleCloud: (Boolean) -> Unit = {},
     socialEnabled: Boolean = false,
     onToggleSocial: (Boolean) -> Unit = {},
+    nearbyEnabled: Boolean = false,
+    onToggleNearby: (Boolean) -> Unit = {},
+    nearbyAck: Int = 0,
+    onNearbyAck: () -> Unit = {},
     paletteEnabled: Boolean = false,
     palette: Palette = Palette.Amber,
     onPickPalette: (Palette) -> Unit = {},
@@ -278,6 +284,8 @@ fun AppRoot(
                     socialEnabled = socialEnabled,
                     onOpenSocial = { stack.add(Overlay.Social) },
                     onToggleSocial = onToggleSocial,
+                    nearbyEnabled = nearbyEnabled,
+                    onOpenNearby = { stack.add(Overlay.Nearby) },
                     cloudStore = cloudStore,
                     onMessage = { message = it },
                 )
@@ -300,6 +308,15 @@ fun AppRoot(
                     onMessage = { message = it },
                     pawAllowed = pawEnabled,
                     shareAllowed = pawEnabled,
+                )
+
+                Overlay.Nearby -> NearbyScreen(
+                    api = api,
+                    loggedIn = loggedIn,
+                    ackVersion = nearbyAck,
+                    onAck = onNearbyAck,
+                    onBack = { popOverlay() },
+                    onOpenWeb = openWeb,
                 )
 
                 Overlay.Social -> SocialScreen(
@@ -403,6 +420,9 @@ fun AppRoot(
                     socialEnabled = socialEnabled,
                     onToggleSocial = onToggleSocial,
                     onOpenSocial = { stack.add(Overlay.Social) },
+                    nearbyEnabled = nearbyEnabled,
+                    onToggleNearby = onToggleNearby,
+                    onOpenNearby = { stack.add(Overlay.Nearby) },
                     paletteEnabled = paletteEnabled,
                     palette = palette,
                     onPickPalette = onPickPalette,

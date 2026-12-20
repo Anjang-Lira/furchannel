@@ -1,0 +1,691 @@
+package com.lira.furchannel.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.lira.furchannel.data.FurApi
+import com.lira.furchannel.data.NearbyGathering
+import com.lira.furchannel.data.NearbyParser
+import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * 「附近」实验扩展。
+ *
+ * 这个页面刻意做成「先同意、再看数据」：官方 App 的雷达 / 共鸣 / 附近的人
+ * 是本客户端复刻不出来的（下面「官方能力对照」写清了原因），
+ * 所以这里只承诺两件事：公开兽聚点位能用；其它接口试一下并把原文告诉你。
+ */
+@Composable
+fun NearbyScreen(
+    api: FurApi,
+    loggedIn: Boolean,
+    ackVersion: Int,
+    onAck: () -> Unit,
+    onBack: () -> Unit,
+    onOpenWeb: (String) -> Unit,
+) {
+    if (ackVersion < NEARBY_ACK_VERSION) {
+        DisclaimerGate(onAgree = onAck, onBack = onBack)
+        return
+    }
+
+    var tab by remember { mutableStateOf(0) }
+    var tick by remember { mutableStateOf(0) }
+    var coords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var city by remember { mutableStateOf<String?>(null) }
+    var locHint by remember { mutableStateOf("还没有位置：点「使用我的位置」或用下面的城市先看看") }
+    var list by remember { mutableStateOf<List<NearbyGathering>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var probe by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var probing by remember { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+
+    fun locateOnce() {
+        @SuppressLint("MissingPermission")
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            locHint = "这台设备没有定位服务"
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            ctx, Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(
+                ctx, Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            locHint = "没有定位权限"
+            return
+        }
+        locHint = "正在定位…"
+        val last = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+        ).mapNotNull { p ->
+            runCatching { lm.getLastKnownLocation(p) }.getOrNull()
+        }.maxByOrNull { it.time }
+
+        var settled = false
+        val listener = object : android.location.LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (settled) return
+                settled = true
+                coords = location.latitude to location.longitude
+                locHint = "已定位 · 精度约 ${location.accuracy.toInt()} 米"
+                runCatching { lm.removeUpdates(this) }
+            }
+
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+        if (last != null) {
+            coords = last.latitude to last.longitude
+            locHint = "已用最近一次定位 · 精度约 ${last.accuracy.toInt()} 米"
+        }
+        runCatching {
+            lm.requestLocationUpdates(
+                LocationManager.NETWORK_PROVIDER, 0L, 0f, listener, Looper.getMainLooper(),
+            )
+        }
+        scope.launch {
+            kotlinx.coroutines.delay(12_000)
+            if (!settled && last == null) locHint = "定位超时，用下面的城市先看看"
+            runCatching { lm.removeUpdates(listener) }
+        }
+    }
+
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result.values.any { it }) locateOnce() else locHint = "你拒绝了定位权限，用城市代替"
+    }
+
+    fun askLocation() {
+        val granted = ContextCompat.checkSelfPermission(
+            ctx, Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) locateOnce() else permLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+        )
+    }
+
+    LaunchedEffect(coords, tick) {
+        val c = coords ?: return@LaunchedEffect
+        loading = true
+        err = null
+        runCatching { api.nearbyGatherings(c.first, c.second) }
+            .onSuccess { raw ->
+                list = runCatching {
+                    val root = com.lira.furchannel.data.parseRoot(raw)
+                    if (root == null) emptyList()
+                    else NearbyParser.gatherings(root).mapNotNull { o ->
+                        NearbyParser.gathering(o)?.let { g ->
+                            g.copy(
+                                distanceKm = NearbyParser.distanceKm(
+                                    c.first, c.second, g.lat, g.lng,
+                                ),
+                            )
+                        }
+                    }.sortedBy { it.distanceKm }
+                }.getOrDefault(emptyList())
+            }
+            .onFailure { err = it.message ?: "拉取失败" }
+        loading = false
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        OverlayTopBar(
+            title = "附近（实验）",
+            subtitle = "第三方实验功能 · 与官方无关 · 随时可能失效",
+            onBack = onBack,
+        ) {
+            IconButton(onClick = { tick++ }, enabled = coords != null && !loading) {
+                Icon(Icons.Filled.Refresh, "刷新")
+            }
+        }
+
+        PrimaryTabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("附近兽聚") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("官方能力对照") })
+        }
+        Spacer(Modifier.height(Gap.xs))
+
+        if (tab == 0) {
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl,
+                ),
+                verticalArrangement = Arrangement.spacedBy(Gap.m),
+            ) {
+                item("warn") { ExpWarning() }
+
+                item("loc") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                    ) {
+                        Column(Modifier.padding(Pad.card)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.MyLocation, null, Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(Gap.s))
+                                Text("位置", style = MaterialTheme.typography.titleSmall)
+                            }
+                            Spacer(Modifier.height(Gap.xs))
+                            Text(
+                                locHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(Gap.m))
+                            Row(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+                                FilledTonalButton(onClick = { askLocation() }) {
+                                    Icon(Icons.Filled.LocationOn, null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(Gap.xs))
+                                    Text("使用我的位置")
+                                }
+                            }
+                            Spacer(Modifier.height(Gap.s))
+                            Text(
+                                "没有定位权限时，用这些城市当参考点：",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(Gap.xs))
+                            Row(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+                                CityChip("南宁", 22.8170, 108.3665, city) {
+                                    city = "南宁"; coords = it; locHint = "参考点：南宁"
+                                }
+                                CityChip("广州", 23.1291, 113.2644, city) {
+                                    city = "广州"; coords = it; locHint = "参考点：广州"
+                                }
+                                CityChip("成都", 30.5728, 104.0668, city) {
+                                    city = "成都"; coords = it; locHint = "参考点：成都"
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (coords != null && list.isNotEmpty()) {
+                    item("radar") {
+                        Card(
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                        ) {
+                            Column(Modifier.padding(Pad.card)) {
+                                Text("相对方位示意", style = MaterialTheme.typography.titleSmall)
+                                Spacer(Modifier.height(Gap.xs))
+                                Text(
+                                    "只是把距离和方位画成极坐标，不是地图，也没有底图",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(Gap.s))
+                                CompassPlot(coords!!, list.take(12))
+                            }
+                        }
+                    }
+                }
+
+                when {
+                    loading -> item("load") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(Gap.xl),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(Gap.s))
+                            Text("正在拉取…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+
+                    err != null -> item("err") { ErrCard(err!!, onRetry = { tick++ }) }
+
+                    coords == null -> item("hint") {
+                        EmptyHint("先给一个位置，才能算距离")
+                    }
+
+                    list.isEmpty() -> item("empty") { EmptyHint("这个范围内没有公开兽聚") }
+
+                    else -> {
+                        item("count") {
+                            SectionLabel("${list.size} 场 · 由近到远")
+                        }
+                        items(list, key = { it.id }) { g ->
+                            GatheringCard(g) {
+                                onOpenWeb("${FurApi.SITE}/gathering/${g.id}")
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = Pad.screen),
+            ) {
+                Spacer(Modifier.height(Gap.m))
+                ExpWarning()
+                Spacer(Modifier.height(Gap.m))
+                CapabilityTable()
+                Spacer(Modifier.height(Gap.m))
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ) {
+                    Column(Modifier.padding(Pad.card)) {
+                        Text("试一下 live-map", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(Gap.xs))
+                        Text(
+                            if (loggedIn) {
+                                "带上你自己的令牌请求 /api/live-map/groups，服务端回什么就显示什么。"
+                            } else {
+                                "未登录时它是 401「未提供认证令牌」；登录后可以试试你自己的令牌有没有这项能力。"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Gap.m))
+                        OutlinedButton(
+                            onClick = {
+                                if (probing) return@OutlinedButton
+                                probing = true
+                                scope.launch {
+                                    probe = api.liveProbe("/api/live-map/groups")
+                                    probing = false
+                                }
+                            },
+                            enabled = !probing,
+                        ) {
+                            if (probing) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("请求一次")
+                            }
+                        }
+                        probe?.let { (code, body) ->
+                            Spacer(Modifier.height(Gap.m))
+                            Text(
+                                "HTTP $code",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (code in 200..299) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.height(Gap.xs))
+                            Text(
+                                body.take(600).ifBlank { "(空响应)" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Gap.xl))
+            }
+        }
+    }
+}
+
+/* ---------------- 免责声明门槛 ---------------- */
+
+/** 改这个数字等于重新要求同意一次 */
+private const val NEARBY_ACK_VERSION = 1
+
+@Composable
+private fun DisclaimerGate(onAgree: () -> Unit, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        OverlayTopBar(title = "附近（实验）", onBack = onBack)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = Pad.screen),
+        ) {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                ),
+            ) {
+                Column(Modifier.padding(Pad.card)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Filled.Warning, null, Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Spacer(Modifier.width(Gap.s))
+                        Text(
+                            "请先读完这段再决定",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                    Spacer(Modifier.height(Gap.s))
+                    Text(
+                        """
+                        这是一个第三方客户端里自己开的实验功能，和兽频道官方、VDS 都没有关系，也没有得到他们的授权或认可。
+
+                        它做的事很有限：用公开接口拉附近的兽聚点位，算个距离给你看。官方 App 里的雷达、共鸣、附近的人、精确定位共享，一个都没有实现 —— 那些依赖设备蓝牙、硬件证明和官方请求签名，我不会去伪造。
+
+                        风险你要清楚：
+                        · 官方随时可能改接口或封掉，功能说没就没，我不会为此做任何绕过。
+                        · 请求会带上你自己的令牌，你的位置坐标会作为参数发给官方 API（和你用官方 App 时一样），不会经过任何第三方服务器，也不会存在本机。
+                        · 按官方条款，非官方客户端本身就处在灰色地带。这个功能可能被认定为「动了他们的蛋糕」，你自己决定要不要用。
+                        · 请不要用它去跟踪、定位或骚扰任何人。附近的人这一类功能我故意没做。
+                        """.trimIndent(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+            Spacer(Modifier.height(Gap.l))
+            FilledTonalButton(onClick = onAgree, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(Gap.s))
+                Text("我了解风险，继续")
+            }
+            Spacer(Modifier.height(Gap.s))
+            TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+                Text("算了，返回")
+            }
+            Spacer(Modifier.height(Gap.xl))
+        }
+    }
+}
+
+/* ---------------- 零件 ---------------- */
+
+@Composable
+private fun ExpWarning() {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(Pad.card), verticalAlignment = Alignment.Top) {
+            Icon(
+                Icons.Filled.Info, null, Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Spacer(Modifier.width(Gap.s))
+            Text(
+                "尝试性开发：非官方功能，数据来自公开接口，随时可能失效。不伪造官方签名，不做他人定位。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CityChip(
+    name: String,
+    lat: Double,
+    lng: Double,
+    selectedName: String?,
+    onPick: (Pair<Double, Double>) -> Unit,
+) {
+    FilterChip(
+        selected = selectedName == name,
+        onClick = { onPick(lat to lng) },
+        label = { Text(name) },
+    )
+}
+
+@Composable
+private fun GatheringCard(g: NearbyGathering, onClick: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Column(Modifier.padding(Pad.card)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    g.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(Gap.s))
+                Text(
+                    fmtKm(g.distanceKm),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.height(Gap.xs))
+            Text(
+                listOfNotNull(
+                    g.city.takeIf { it.isNotBlank() },
+                    g.address.takeIf { it.isNotBlank() && it != g.city },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val span = g.eventDate.take(10).let { s ->
+                if (s.isBlank()) "" else if (g.endDate.isBlank() || g.endDate.take(10) == s) s
+                else "$s → ${g.endDate.take(10)}"
+            }
+            if (span.isNotBlank()) {
+                Spacer(Modifier.height(Gap.xs))
+                Text(
+                    span,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (g.coop) {
+                Spacer(Modifier.height(Gap.xs))
+                Text(
+                    "官方合作场",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapabilityTable() {
+    val rows = listOf(
+        Triple("附近兽聚", "GET /api/gatherings/nearby", "可用"),
+        Triple("附近群组", "/api/live-map/groups", "需官方请求签名"),
+        Triple("附近的人", "/api/live-map/users/search", "需官方请求签名"),
+        Triple("雷达", "/api/radar/v2/*", "需 FurBeacon 硬件证明"),
+        Triple("共鸣", "BLE 本地发现", "需原生蓝牙协议"),
+        Triple("精确定位共享", "/live-map/precision/direct/start", "故意不做"),
+        Triple("位置共享法律同意", "/live-map/settings/legal-consent", "只能在官方 App 内"),
+    )
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(Pad.card)) {
+            Text("官方能力对照", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(Gap.xs))
+            Text(
+                "从官方 1.2.3 安装包里读出来的实际接口与限制（静态分析，未运行、未伪造签名）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Gap.s))
+            rows.forEachIndexed { i, (name, path, state) ->
+                if (i > 0) {
+                    Spacer(Modifier.height(Gap.s))
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            path,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        state,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = when {
+                            state == "可用" -> MaterialTheme.colorScheme.primary
+                            state == "故意不做" -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(start = Gap.s),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompassPlot(center: Pair<Double, Double>, list: List<NearbyGathering>) {
+    val ring = MaterialTheme.colorScheme.outlineVariant
+    val dot = MaterialTheme.colorScheme.primary
+    val maxKm = (list.maxOfOrNull { it.distanceKm } ?: 1.0).coerceAtLeast(1.0)
+    Canvas(Modifier.fillMaxWidth().height(200.dp)) {
+        val cx = size.width / 2
+        val cy = size.height / 2
+        val r = min(cx, cy) - 12.dp.toPx()
+        listOf(0.34f, 0.67f, 1f).forEach { f ->
+            drawCircle(ring, radius = r * f, center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
+        }
+        drawLine(ring, Offset(cx, cy - r), Offset(cx, cy + r), strokeWidth = 1.dp.toPx())
+        drawLine(ring, Offset(cx - r, cy), Offset(cx + r, cy), strokeWidth = 1.dp.toPx())
+        list.forEach { g ->
+            val ang = Math.toRadians(
+                NearbyParser.bearing(center.first, center.second, g.lat, g.lng),
+            )
+            val frac = (g.distanceKm / maxKm).toFloat().coerceIn(0f, 1f)
+            val x = cx + (sin(ang) * r * frac).toFloat()
+            val y = cy - (cos(ang) * r * frac).toFloat()
+            drawCircle(dot, radius = 4.dp.toPx(), center = Offset(x, y))
+        }
+    }
+}
+
+@Composable
+private fun ErrCard(msg: String, onRetry: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(Pad.card)) {
+            Text(msg, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(Gap.s))
+            TextButton(onClick = onRetry) { Text("重试") }
+        }
+    }
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Box(Modifier.fillMaxWidth().padding(Gap.xl), Alignment.Center) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun fmtKm(km: Double): String = when {
+    km < 1 -> "${(km * 1000).toInt()} 米"
+    km < 100 -> String.format("%.1f 公里", km)
+    else -> "${km.toInt()} 公里"
+}
