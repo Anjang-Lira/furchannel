@@ -12,7 +12,7 @@ import kotlin.math.sqrt
  * 只有一个接口是确证对第三方可用的：
  *   GET /api/gatherings/nearby?lat=&lng=&radius=&limit=   匿名可读，返回公开兽聚点位
  *
- * /api/live-map/* 这一族（群组、附近的人、精确定位共享）在官方 App 里走的是
+ * /api/live-map/ 这一族（群组、附近的人、精确定位共享）在官方 App 里走的是
  * x-api-sign / x-strong-sign 请求签名 + 设备证明，本客户端不去复刻那套签名，
  * 只做「带着你本人令牌试一下，服务端怎么说就怎么显示」。
  */
