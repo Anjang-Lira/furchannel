@@ -107,3 +107,92 @@ object LiveMapParser {
 
     fun pretty(raw: String): String = raw.ifBlank { "(空响应)" }
 }
+
+/* ---------------- 群组 / 用户（实测结构） ---------------- */
+
+/**
+ * GET /api/live-map/groups 实测返回：
+ * {success, groups:[{id, group_uuid, group_code, name, join_policy, owner_user_id, my_role,
+ *   my_share_granularity, my_joined_at, member_count, member_preview_avatars[],
+ *   e2ee:{algorithm:"aes-256-gcm-bootstrap-v1", key_id, key_fingerprint}, created_at, updated_at}]}
+ *
+ * 关键点：这里没有任何坐标字段。成员位置是端到端加密的（e2ee 那组字段），
+ * 服务端自己也解不开，所以第三方客户端拿到的是名单，不是点。这不是权限问题。
+ */
+data class LmGroup(
+    val id: String = "",
+    val uuid: String = "",
+    val code: String = "",
+    val name: String = "未命名群组",
+    val joinPolicy: String = "",
+    val myRole: String = "",
+    val myGranularity: String = "",
+    val memberCount: Int = 0,
+    val previews: List<String> = emptyList(),
+    val e2eeAlgorithm: String = "",
+    val createdAt: String = "",
+)
+
+/** GET /api/live-map/users/search?q= 实测返回：只有 user_id/username/nickname/avatar_url，没有坐标 */
+data class LmUser(
+    val userId: String = "",
+    val username: String = "",
+    val nickname: String = "",
+    val avatar: String = "",
+)
+
+object LiveMapList {
+
+    fun groups(raw: String): List<LmGroup> {
+        val root = parseRoot(raw) ?: return emptyList()
+        val arr = (root["groups"] as? JsonArray) ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val e2ee = o["e2ee"] as? JsonObject
+            LmGroup(
+                id = (o["id"] as? JsonPrimitive)?.content.orEmpty(),
+                uuid = (o["group_uuid"] as? JsonPrimitive)?.content.orEmpty(),
+                code = (o["group_code"] as? JsonPrimitive)?.content.orEmpty(),
+                name = (o["name"] as? JsonPrimitive)?.content?.ifBlank { null } ?: "未命名群组",
+                joinPolicy = (o["join_policy"] as? JsonPrimitive)?.content.orEmpty(),
+                myRole = (o["my_role"] as? JsonPrimitive)?.content.orEmpty(),
+                myGranularity = (o["my_share_granularity"] as? JsonPrimitive)?.content.orEmpty(),
+                memberCount = (o["member_count"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0,
+                previews = (o["member_preview_avatars"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.content }?.take(4) ?: emptyList(),
+                e2eeAlgorithm = (e2ee?.get("algorithm") as? JsonPrimitive)?.content.orEmpty(),
+                createdAt = (o["created_at"] as? JsonPrimitive)?.content.orEmpty(),
+            )
+        }
+    }
+
+    fun users(raw: String): List<LmUser> {
+        val root = parseRoot(raw) ?: return emptyList()
+        val arr = (root["users"] as? JsonArray) ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            LmUser(
+                userId = (o["user_id"] as? JsonPrimitive)?.content.orEmpty(),
+                username = (o["username"] as? JsonPrimitive)?.content.orEmpty(),
+                nickname = (o["nickname"] as? JsonPrimitive)?.content.orEmpty(),
+                avatar = (o["avatar_url"] as? JsonPrimitive)?.content.orEmpty(),
+            )
+        }
+    }
+
+    fun granularityLabel(v: String): String = when (v) {
+        "city" -> "只共享城市"
+        "district" -> "共享到区县"
+        "detail" -> "共享到详细位置"
+        "hidden", "none" -> "不共享位置"
+        "" -> "未设置"
+        else -> v
+    }
+
+    fun roleLabel(v: String): String = when (v) {
+        "owner" -> "群主"
+        "admin" -> "管理员"
+        "member" -> "成员"
+        else -> v
+    }
+}

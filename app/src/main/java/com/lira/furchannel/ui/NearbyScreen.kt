@@ -17,6 +17,12 @@ import androidx.compose.ui.text.font.FontFamily
 import com.lira.furchannel.data.JsonShape
 import com.lira.furchannel.data.LiveMapParser
 import com.lira.furchannel.data.MapPoint
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.OutlinedTextField
+import coil.compose.AsyncImage
+import com.lira.furchannel.data.LiveMapList
+import com.lira.furchannel.data.LmGroup
+import com.lira.furchannel.data.LmUser
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,9 +125,6 @@ fun NearbyScreen(
     var mapZoom by remember { mutableStateOf(4f) }
     var mapCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var picked by remember { mutableStateOf<MapPoint?>(null) }
-    var mapSource by remember { mutableStateOf(0) }
-    var liveRaw by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
-    var liveLoading by remember { mutableStateOf(false) }
     var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var rawMode by remember { mutableStateOf(false) }
     var probeRows by remember {
@@ -232,16 +235,6 @@ fun NearbyScreen(
             }
             .onFailure { err = it.message ?: "拉取失败" }
         loading = false
-    }
-
-    LaunchedEffect(mapSource, loggedIn) {
-        if (mapSource == 0 || !loggedIn) return@LaunchedEffect
-        if (liveRaw.containsKey(mapSource)) return@LaunchedEffect
-        liveLoading = true
-        val path = LIVE_PATHS[mapSource]
-        val raw = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "请求失败")
-        liveRaw = liveRaw + (mapSource to (if (raw.first in 200..299) raw.second else ""))
-        liveLoading = false
     }
 
     if (showLocRationale) {
@@ -358,47 +351,38 @@ fun NearbyScreen(
         }
 
         PrimaryTabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("附近兽聚") })
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("兽聚") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("地图") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("能力对照") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("群组") })
+            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("对照") })
         }
         Spacer(Modifier.height(Gap.xs))
 
         if (tab == 1) {
-            val livePoints = when (mapSource) {
-                1 -> LiveMapParser.groups(liveRaw[1].orEmpty())
-                2 -> LiveMapParser.users(liveRaw[2].orEmpty())
-                else -> emptyList()
-            }
-            val gatheringPins = list.map {
-                MapPoint(it.lat, it.lng, it.title, listOfNotNull(it.city, it.eventDate.take(10)).joinToString(" · "))
-            }
-            val pins = if (mapSource == 0) gatheringPins else livePoints
             MapTab(
                 center = mapCenter ?: (coords ?: NANNING),
                 zoom = mapZoom,
                 onZoom = { mapZoom = it },
                 onCenter = { mapCenter = it },
-                pins = pins,
+                pins = list.map {
+                    MapPoint(
+                        it.lat, it.lng, it.title,
+                        listOfNotNull(it.city, it.eventDate.take(10)).joinToString(" · "),
+                    )
+                },
                 myPos = coords,
-                source = mapSource,
-                onSource = { mapSource = it; picked = null },
-                loading = liveLoading,
-                note = when (mapSource) {
-                    0 -> "蓝点是官方公开兽聚点位。"
-                    1 -> if (livePoints.isEmpty()) "拿到了群组列表但没有坐标字段，点「原始 JSON」看看服务端到底给了什么。"
-                    else "蓝点是位置共享群组，共 ${livePoints.size} 个带坐标。"
-                    else -> if (livePoints.isEmpty()) "这个搜索接口没有返回坐标，点「原始 JSON」核对字段。"
-                    else "蓝点是匹配到的用户里的 ${livePoints.size} 个带坐标。"
-                },
-                rawPath = if (mapSource == 0) null else LIVE_PATHS[mapSource],
-                onRaw = {
-                    val path = LIVE_PATHS[mapSource]
-                    rawDialog = path to (liveRaw[mapSource] ?: "(还没取到)")
-                },
                 selected = picked,
                 onSelect = { picked = it },
             )
+        }
+
+        if (tab == 2) {
+            GroupsTab(
+                api = api,
+                loggedIn = loggedIn,
+                onOpenUser = onOpenWeb,
+            )
+        }
         }
 
         if (tab == 0) {
@@ -527,7 +511,7 @@ fun NearbyScreen(
                     }
                 }
             }
-        } else if (tab == 2) {
+        } else if (tab == 3) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = Pad.screen),
@@ -713,13 +697,6 @@ private val PROBE_PATHS = listOf(
     "地图点位" to "/api/live-map/map",
     "标记点" to "/api/live-map/markers",
     "用户列表" to "/api/live-map/users?limit=20",
-)
-
-/** 地图的三个点位来源：0 = 公开兽聚（匿名），1/2 = live-map 只读（需登录） */
-private val LIVE_PATHS = listOf(
-    "",
-    "/api/live-map/groups",
-    "/api/live-map/users/search?q=a",
 )
 
 /** 没有定位时的默认中心：南宁 */
@@ -1019,12 +996,6 @@ private fun MapTab(
     onCenter: (Pair<Double, Double>) -> Unit,
     pins: List<MapPoint>,
     myPos: Pair<Double, Double>?,
-    source: Int,
-    onSource: (Int) -> Unit,
-    loading: Boolean,
-    note: String,
-    rawPath: String?,
-    onRaw: () -> Unit,
     selected: MapPoint?,
     onSelect: (MapPoint?) -> Unit,
 ) {
@@ -1034,7 +1005,7 @@ private fun MapTab(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "OpenStreetMap · WGS-84",
+                "OpenStreetMap · WGS-84 · ${pins.size} 个点",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -1043,29 +1014,6 @@ private fun MapTab(
             TextButton(onClick = { onZoom(4f) }) { Text("国内") }
             TextButton(onClick = { onZoom(11f) }) { Text("看近") }
         }
-
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Pad.screen),
-            horizontalArrangement = Arrangement.spacedBy(Gap.s),
-        ) {
-            FilterChip(
-                selected = source == 0,
-                onClick = { onSource(0) },
-                label = { Text("兽聚 ${if (source == 0) pins.size else ""}".trim()) },
-            )
-            FilterChip(
-                selected = source == 1,
-                onClick = { onSource(1) },
-                label = { Text("位置群组") },
-            )
-            FilterChip(
-                selected = source == 2,
-                onClick = { onSource(2) },
-                label = { Text("用户") },
-            )
-        }
-
-        Spacer(Modifier.height(Gap.xs))
 
         Box(
             Modifier.fillMaxWidth().weight(1f)
@@ -1082,11 +1030,6 @@ private fun MapTab(
                 onMarkerClick = { onSelect(it) },
                 modifier = Modifier.fillMaxSize(),
             )
-            if (loading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                }
-            }
         }
 
         Column(Modifier.fillMaxWidth().padding(Pad.screen)) {
@@ -1113,15 +1056,253 @@ private fun MapTab(
                 }
                 Spacer(Modifier.height(Gap.xs))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    note,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                if (rawPath != null) {
-                    TextButton(onClick = onRaw) { Text("原始 JSON") }
+            Text(
+                "图上只有公开兽聚和你自己的位置。用户实时点位在官方端是群组内端到端加密的，" +
+                    "服务端都解不开，第三方客户端更拿不到 —— 详见「群组」页。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/* ---------------- 群组（live-map 只读） ---------------- */
+
+@Composable
+private fun GroupsTab(
+    api: FurApi,
+    loggedIn: Boolean,
+    onOpenProfile: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var groups by remember { mutableStateOf<List<LmGroup>?>(null) }
+    var groupsErr by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var users by remember { mutableStateOf<List<LmUser>?>(null) }
+    var userLoading by remember { mutableStateOf(false) }
+
+    fun loadGroups() {
+        if (!loggedIn || loading) return
+        loading = true
+        groupsErr = null
+        scope.launch {
+            runCatching { api.liveProbe("/api/live-map/groups") }
+                .onSuccess { (code, body) ->
+                    if (code in 200..299) {
+                        groups = LiveMapList.groups(body)
+                    } else {
+                        groupsErr = "HTTP $code"
+                    }
+                }
+                .onFailure { groupsErr = it.message ?: "请求失败" }
+            loading = false
+        }
+    }
+
+    fun searchUsers() {
+        if (!loggedIn || userLoading || query.isBlank()) return
+        userLoading = true
+        scope.launch {
+            runCatching { api.liveProbe("/api/live-map/users/search?q=" + query.trim()) }
+                .onSuccess { (code, body) ->
+                    users = if (code in 200..299) LiveMapList.users(body) else emptyList()
+                }
+                .onFailure { users = emptyList() }
+            userLoading = false
+        }
+    }
+
+    LaunchedEffect(loggedIn) { if (groups == null) loadGroups() }
+
+    LazyColumn(
+        contentPadding = PaddingValues(
+            start = Pad.screen, end = Pad.screen, top = Gap.m, bottom = Gap.xl,
+        ),
+        verticalArrangement = Arrangement.spacedBy(Gap.m),
+    ) {
+        item("note") {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(Modifier.padding(Pad.card)) {
+                    Text("为什么地图上没有别人的点", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(Gap.xs))
+                    Text(
+                        "群组接口返回的每个群组都带一组 e2ee 字段（算法 aes-256-gcm-bootstrap-v1、" +
+                            "key_id、key_fingerprint），成员位置是群内端到端加密上报的：服务端存的是密文，" +
+                            "只有持群密钥的成员客户端能解。所以这里能拿到的是名单和成员数，不是坐标。" +
+                            "要画点就得自己实现他们的密钥协商与解密 —— 那属于拆别人的隐私保护，本客户端不做。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (!loggedIn) {
+            item("login") { EmptyHint("登录后可以读取你加入的位置共享群组（只读）") }
+        } else if (loading) {
+            item("loading") {
+                Box(Modifier.fillMaxWidth().padding(Gap.l), Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                }
+            }
+        } else if (groupsErr != null) {
+            item("err") {
+                ErrCard("群组读取失败：${groupsErr}") { groupsErr = null; loadGroups() }
+            }
+        } else {
+            val gs = groups.orEmpty()
+            item("count") { SectionLabel("我加入的群组 ${gs.size} 个") }
+            items(gs, key = { it.uuid.ifBlank { it.id } }) { g ->
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(Pad.card)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                g.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "${g.memberCount} 人",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(Gap.xs))
+                        Text(
+                            listOfNotNull(
+                                g.code.takeIf { it.isNotBlank() }?.let { "群号 $it" },
+                                LiveMapList.roleLabel(g.myRole).takeIf { it.isNotBlank() },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Gap.s))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "我的共享粒度：${LiveMapList.granularityLabel(g.myGranularity)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (g.e2eeAlgorithm.isNotBlank()) {
+                                Text(
+                                    "端到端加密",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                )
+                            }
+                        }
+                        if (g.previews.isNotEmpty()) {
+                            Spacer(Modifier.height(Gap.s))
+                            Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs)) {
+                                g.previews.take(4).forEach { url ->
+                                    AsyncImage(
+                                        model = url,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(AvatarSize.row)
+                                            .clip(CircleShape),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item("search") {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(Pad.card)) {
+                        Text("按昵称找用户", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(Gap.xs))
+                        Text(
+                            "这是搜索接口，不是「附近的人」：返回 username / nickname / avatar_url，" +
+                                "没有任何坐标字段，所以不会出现在地图上。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Gap.s))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                placeholder = { Text("昵称关键词") },
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(Gap.s))
+                            FilledTonalButton(onClick = { searchUsers() }, enabled = !userLoading) {
+                                Text(if (userLoading) "…" else "搜索")
+                            }
+                        }
+                        users?.let { list ->
+                            if (list.isEmpty()) {
+                                Spacer(Modifier.height(Gap.s))
+                                Text(
+                                    "没有结果",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                Spacer(Modifier.height(Gap.s))
+                                list.take(20).forEach { u ->
+                                    Row(
+                                        Modifier.fillMaxWidth()
+                                            .clickable { onOpenProfile(u.username) }
+                                            .padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (u.avatar.isNotBlank()) {
+                                            AsyncImage(
+                                                model = u.avatar,
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .size(AvatarSize.row)
+                                                    .clip(CircleShape),
+                                            )
+                                        } else {
+                                            Box(
+                                                Modifier.size(AvatarSize.row).clip(CircleShape),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text("兽", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                        Spacer(Modifier.width(Gap.m))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                u.nickname.ifBlank { u.username },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                            Text(
+                                                "@${u.username}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
