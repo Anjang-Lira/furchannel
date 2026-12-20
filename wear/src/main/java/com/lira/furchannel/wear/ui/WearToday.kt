@@ -31,7 +31,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.PositionIndicator
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import com.lira.furchannel.data.FurApi
@@ -41,8 +40,7 @@ import com.lira.furchannel.data.TodayPost
  * 今天：Wear 原生的一屏一卡。
  *
  * 用 ScalingLazyColumn 而不是普通 LazyColumn —— 内容滑到圆屏上下弧线处会自动缩小并淡出，
- * 这是 Wear OS 系统应用的标准行为。顶部 TimeText、右侧 PositionIndicator 也交给官方组件，
- * 风格才跟系统一致。
+ * 这是 Wear OS 系统应用的标准行为。顶部时间条用官方的 TimeText，风格才跟系统一致。
  */
 @Composable
 fun WearToday(
@@ -100,11 +98,6 @@ fun WearToday(
                 }
 
                 TimeText(modifier = Modifier.align(Alignment.TopCenter))
-
-                PositionIndicator(
-                    scalingLazyListState = listState,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                )
             }
         }
     }

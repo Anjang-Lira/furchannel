@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.PositionIndicator
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import com.lira.furchannel.wear.BuildConfig
@@ -102,10 +101,6 @@ fun WearAbout(onBack: () -> Unit) {
         }
 
         TimeText(modifier = Modifier.align(Alignment.TopCenter))
-        PositionIndicator(
-            scalingLazyListState = listState,
-            modifier = Modifier.align(Alignment.CenterEnd),
-        )
     }
 }
 

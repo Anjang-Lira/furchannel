@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.Surface
 import androidx.wear.compose.material3.Text
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -131,10 +130,11 @@ fun WearAvatar(url: String?, size: Dp) {
 @Composable
 fun WearImage(url: String, height: Dp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.height(height),
+    Box(
+        modifier
+            .height(height)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         AsyncImage(
             model = ImageRequest.Builder(ctx)
