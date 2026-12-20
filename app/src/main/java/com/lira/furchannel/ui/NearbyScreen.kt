@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.OutlinedTextField
 import coil.compose.AsyncImage
 import com.lira.furchannel.data.LiveMapList
+import com.lira.furchannel.data.LmLoc
 import com.lira.furchannel.data.LmGroup
 import com.lira.furchannel.data.LmUser
 import androidx.compose.foundation.Canvas
