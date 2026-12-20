@@ -1,5 +1,6 @@
 package com.lira.furchannel.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -108,23 +109,22 @@ fun ExploreScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item("header") {
+    Column(Modifier.fillMaxSize()) {
+        // 标题与搜索框常驻在列表之外：不管底下滚到哪儿，搜索框都伸手可及。
+        // 整条铺页面底色，列表才好在它下沿按 20dp 圆角收口，不会透出字。
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
             ScreenHeader("探索", "找兽兽、找地区、找物种")
-        }
-
-        item("search") {
             OutlinedTextField(
                 value = query,
                 onValueChange = {
                     query = it
                     if (it.isBlank()) results = emptyList()
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Pad.screen),
                 placeholder = { Text("搜索名字、兽设、地区") },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {
@@ -139,8 +139,17 @@ fun ExploreScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
             )
+            Spacer(Modifier.height(Gap.s))
         }
 
+        // 列表先按 16dp 内缩、再按顶边两角 20dp 裁切：内容滑到这条线时
+        // 切口两端顺着卡片圆角收进去，跟首页、搜索页是同一套
+        ListViewport(Modifier.weight(1f)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
+            verticalArrangement = Arrangement.spacedBy(Gap.s),
+        ) {
         if (searching) {
             item("load") { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
         }
@@ -151,7 +160,7 @@ fun ExploreScreen(
                     err!!,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }
@@ -161,14 +170,12 @@ fun ExploreScreen(
                 Text(
                     "搜索结果 · ${results.size}",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 )
             }
             items(results, key = { "r-" + it.id.ifBlank { it.username } }) { p ->
                 val shown = decorate(p)
-                Box(Modifier.padding(horizontal = 12.dp)) {
-                    UserRow(shown) { onOpenProfile(shown) }
-                }
+                UserRow(shown) { onOpenProfile(shown) }
             }
         } else if (query.isBlank()) {
             if (popular.isNotEmpty()) {
@@ -176,14 +183,12 @@ fun ExploreScreen(
                     Text(
                         "热门兽兽",
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
                     )
                 }
                 items(popular, key = { "p-" + it.id.ifBlank { it.username } }) { p ->
                     val shown = decorate(p)
-                    Box(Modifier.padding(horizontal = 12.dp)) {
-                        UserRow(shown) { onOpenProfile(shown) }
-                    }
+                    UserRow(shown) { onOpenProfile(shown) }
                 }
             }
 
@@ -192,12 +197,11 @@ fun ExploreScreen(
                     Text(
                         "按地区",
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp),
                     )
                 }
                 item("c-chips") {
                     FlowRow(
-                        Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         cities.take(14).forEach { c ->
@@ -219,12 +223,11 @@ fun ExploreScreen(
                     Text(
                         "按物种",
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp),
                     )
                 }
                 item("s-chips") {
                     FlowRow(
-                        Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         species.take(16).forEach { s ->
@@ -244,10 +247,12 @@ fun ExploreScreen(
                         "热门数据需要开放平台密钥；当前只能靠搜索",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     )
                 }
             }
         }
+        }
     }
+}
 }
