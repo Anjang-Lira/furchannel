@@ -420,14 +420,20 @@ internal fun PostCard(
                     val fullH = maxWidth / ratio
                     val taken = with(LocalDensity.current) { shrinkPx.toDp() }
                     val visH = (fullH - taken).coerceAtLeast(0.dp)
+                    // 图片收完之后由同一股滚动量继续吃上面那 12dp 间距，
+                    // 免得图归零的瞬间文本往上跳一跳
+                    val gapVis = (Gap.m - (taken - fullH).coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
+                    // 圆角跟着高度缓收：20dp 半在窄条上会把两端顶成半圆（胶囊），
+                    // 夹到高度一半以内它就始终是个带圆角的窄矩形
+                    val r = minOf(20.dp, visH / 2)
 
                     if (visH > 0.dp) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(gapVis))
                         // 框在这条卡上先内缩（16dp 由列表视口统一给）、再按 20dp 圆角裁切；
                         // 图片本身保持满高、按 eaten 往上平移，于是它是被「卷」上去的，
                         // 框和图片同步收缩，观感一致，也不会留下空档
                         Surface(
-                            shape = MaterialTheme.shapes.large,
+                            shape = RoundedCornerShape(r),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier.fillMaxWidth().height(visH),
                         ) {
@@ -457,6 +463,8 @@ internal fun PostCard(
                                 }
                             }
                         }
+                    } else if (gapVis > 0.dp) {
+                        Spacer(Modifier.height(gapVis))
                     }
                 }
             }
