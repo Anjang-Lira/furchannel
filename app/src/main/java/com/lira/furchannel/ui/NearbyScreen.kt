@@ -268,186 +268,29 @@ fun NearbyScreen(
         loading = false
     }
 
-    // 群组点位：把带参数的各种 /groups 变体都试一遍；有坐标的直接用，只有城市的挂到兽聚城市锚点上
-    LaunchedEffect(loggedIn, list.size) {
-        if (!loggedIn) return@LaunchedEffect
-        val found = LinkedHashMap<String, MapPoint>()
-        var cityGroups: List<Triple<String, String, Int>> = emptyList()
-        var keys: List<String> = emptyList()
-        val rows = ArrayList<Triple<String, Int, String>>()
-        GROUP_VARIANTS.forEach { path ->
-            val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
-            val pts = if (r.first in 200..299) LiveMapList.groupPoints(r.second) else emptyList()
-            pts.forEach { p ->
-                found["${p.title}@${"%.3f".format(p.lat)},${"%.3f".format(p.lng)}"] = p
-            }
-            if (r.first in 200..299) {
-                if (cityGroups.isEmpty()) cityGroups = LiveMapList.groupCities(r.second)
-                if (keys.isEmpty()) keys = LiveMapList.groupKeys(r.second)
-            }
-            rows += Triple(
-                path, r.first,
-                when {
-                    r.first !in 200..299 -> r.second.take(60).ifBlank { "空响应" }
-                    pts.isNotEmpty() -> "有坐标 ${pts.size} 个"
-                    else -> "无坐标"
-                },
-            )
-        }
-        // 只有城市名的群组：用兽聚城市坐标当锚点
-        val anchorOf = HashMap<String, Pair<Double, Double>>()
-        list.forEach { g ->
-            val c = g.city.trim().removeSuffix("市")
-            if (c.isNotBlank()) anchorOf[c] = g.lat to g.lng
-        }
-        cityGroups.forEach { (name, city, members) ->
-            val key = city.removeSuffix("市")
-            val hit = anchorOf.entries.firstOrNull { key.contains(it.key) || it.key.contains(key) }
-            if (hit != null) {
-                found["G:$name"] = MapPoint(
-                    hit.value.first, hit.value.second, name,
-                    listOfNotNull("$members 人".takeIf { members > 0 }, city).joinToString(" · "),
-                    isGroup = true,
-                )
-            }
-        }
-        // 别人的标点：/live-map/locations 里如果带城市或坐标，就全部画出来
-        val locs = ArrayList<LmLoc>()
-        listOf("/api/live-map/locations", "/api/live-map/locations?scope=all").forEach { path ->
-            val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
-            if (r.first in 200..299) {
-                LiveMapList.locations(r.second).forEach { l ->
-                    if (locs.none { it.name == l.name && it.city == l.city }) locs += l
-                }
-            }
-        }
-        locs.forEachIndexed { i, l ->
-            val key = "L:${l.name}:${l.city}:$i"
-            if (l.lat != null && l.lng != null) {
-                found[key] = MapPoint(
-                    l.lat, l.lng, l.name,
-                    listOfNotNull(l.city.takeIf { it.isNotBlank() }, l.granularity.takeIf { it.isNotBlank() })
-                        .joinToString(" · "),
-                    isGroup = true,
-                )
-            } else if (l.city.isNotBlank()) {
-                val k = l.city.removeSuffix("市")
-                val hit = anchorOf.entries.firstOrNull { k.contains(it.key) || it.key.contains(k) }
-                if (hit != null) {
-                    found[key] = MapPoint(
-                        hit.value.first, hit.value.second, l.name,
-                        listOfNotNull(l.city, l.granularity.takeIf { it.isNotBlank() }).joinToString(" · "),
-                        isGroup = true,
-                    )
-                }
-            }
-        }
-        memberRows = locs
-        groupRows = rows
-        groupKeys = keys
-        groupCityRows = cityGroups
-        groupPins = found.values.toList()
+    // 群组点位探测：已关停，不请求任何 live-map 接口
+    LaunchedEffect(loggedIn) {
+        groupPins = emptyList()
+        groupRows = emptyList()
+        groupKeys = emptyList()
+        groupCityRows = emptyList()
+        memberRows = emptyList()
     }
 
-    // 地图页的「位置共享群组」入口
-    LaunchedEffect(loggedIn) {
+    // 地图页的「位置共享群组」入口（已关停，不请求）
+    LaunchedEffect(loggedIn, LIVE_MAP_POINTS_ENABLED) {
+        if (!LIVE_MAP_POINTS_ENABLED) return@LaunchedEffect
         if (!loggedIn) return@LaunchedEffect
         val r = runCatching { api.liveProbe("/api/live-map/groups") }.getOrDefault(-1 to "")
         if (r.first in 200..299) mapGroups = LiveMapList.groups(r.second)
     }
 
-    // 进群后按当前视野/缩放拉点位：放大一次就再拉一次，和官方「慢慢显示更多头像」一个逻辑
-    LaunchedEffect(entered?.uuid, mapZoom, mapCenter) {
-        val g = entered ?: return@LaunchedEffect
-        memStatus = "加载中…"
-        kotlinx.coroutines.delay(320)
-        val uuid = g.uuid.ifBlank { g.id }
-        val c = mapCenter ?: (31.0 to 110.0)
-        val dLng = 360.0 / Math.pow(2.0, mapZoom.toDouble()) * 1.6
-        val dLat = dLng * 0.6
-        val z = Math.round(mapZoom)
-        val paths = listOf(
-            "/api/live-map/locations?group_uuid=$uuid&zoom=$z",
-            "/api/live-map/locations?group_uuid=$uuid",
-            "/api/live-map/groups/$uuid/locations",
-            "/api/live-map/locations?group_uuid=$uuid" +
-                "&min_lat=${"%.4f".format(c.first - dLat)}&max_lat=${"%.4f".format(c.first + dLat)}" +
-                "&min_lng=${"%.4f".format(c.second - dLng)}&max_lng=${"%.4f".format(c.second + dLng)}",
-            "/api/live-map/locations?lat=${"%.4f".format(c.first)}&lng=${"%.4f".format(c.second)}" +
-                "&radius=20000&group_uuid=$uuid",
-        )
-        val acc = LinkedHashMap<String, MapPoint>()
-        var src = ""
-        var shown = 0
-        paths.forEach { path ->
-            val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
-            if (r.first in 200..299) {
-                val ls = LiveMapList.locations(r.second)
-                if (ls.isNotEmpty()) {
-                    shown += ls.size
-                    if (src.isBlank()) src = path.substringBefore('?')
-                    ls.forEach { l ->
-                        val key = (l.userId.ifBlank { l.name }) + "@" + (l.lat ?: 0.0) + "," + (l.lng ?: 0.0)
-                        if (acc.containsKey(key)) return@forEach
-                        val pt = when {
-                            l.lat != null && l.lng != null -> MapPoint(
-                                l.lat, l.lng, l.name,
-                                listOfNotNull(l.city.ifBlank { null }, l.granularity.ifBlank { null })
-                                    .joinToString(" · "),
-                                isGroup = true, avatar = l.avatar,
-                            )
-                            l.city.isNotBlank() -> CityIndex.find(l.city)?.let { city ->
-                                MapPoint(
-                                    city.lat, city.lng, l.name,
-                                    listOfNotNull(l.city, "城市粒度").joinToString(" · "),
-                                    isGroup = true, avatar = l.avatar,
-                                )
-                            }
-                            else -> null
-                        }
-                        if (pt != null) acc[key] = pt
-                    }
-                }
-            }
-        }
-        // 成员名单：官方「查看群组成员」那条路，成员资料的所在地是公开字段
-        val memberPaths = listOf(
-            "/api/groups/$uuid/members?limit=200",
-            "/api/live-map/groups/$uuid/members?limit=200",
-            "/api/groups/$uuid/members",
-            "/api/live-map/groups/$uuid/members",
-        )
-        val extra = ArrayList<LmLoc>()
-        memberPaths.forEach { path ->
-            val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
-            if (r.first in 200..299) {
-                LiveMapList.locations(r.second).forEach { l ->
-                    if (l.city.isNotBlank() && extra.none { it.userId == l.userId && it.name == l.name }) {
-                        extra += l
-                    }
-                }
-            }
-        }
-        if (extra.isNotEmpty()) {
-            groupMemberLocs = extra
-            if (src.isBlank()) src = "成员名单"
-        }
-
-        extra.forEachIndexed { i, l ->
-            val city = CityIndex.find(l.city) ?: return@forEachIndexed
-            val key = "m:${l.userId.ifBlank { l.name }}:$i"
-            if (acc.containsKey(key)) return@forEachIndexed
-            acc[key] = MapPoint(
-                city.lat, city.lng, l.name,
-                listOfNotNull(l.city, "城市粒度").joinToString(" · "),
-                isGroup = true, avatar = l.avatar,
-            )
-        }
-
-        memberPins = acc.values.toList()
-        memStatus = when {
-            acc.isEmpty() -> "接口没回点位（$shown 条原始记录）"
-            else -> "点位来自 $src · ${acc.size} 个"
+    // 进群点位加载：已关停
+    LaunchedEffect(entered?.uuid, LIVE_MAP_POINTS_ENABLED) {
+        if (!LIVE_MAP_POINTS_ENABLED) {
+            memberPins = emptyList()
+            memStatus = "官方未开放"
+            return@LaunchedEffect
         }
     }
 
@@ -604,21 +447,17 @@ fun NearbyScreen(
                         listOfNotNull(it.city, it.eventDate.take(10)).joinToString(" · "),
                         weight = heat[it.city.trim()] ?: 0,
                     )
-                } + groupPins + memberPins,
+                },
                 myPos = coords,
                 selected = picked,
                 onSelect = { picked = it },
-                groupCount = groupPins.size,
-                clusters = clusters,
-                mapGroups = mapGroups,
-                entered = entered,
-                onEnter = { g ->
-                    entered = g
-                    mapCenter = 31.0 to 110.0
-                    mapZoom = 4.2f
-                },
-                onExit = { entered = null },
-                memStatus = memStatus,
+                groupCount = 0,
+                clusters = emptyList(),
+                mapGroups = emptyList(),
+                entered = null,
+                onEnter = {},
+                onExit = {},
+                memStatus = "官方未开放",
             )
         }
 
@@ -859,22 +698,6 @@ fun NearbyScreen(
                     }
                 }
                 Spacer(Modifier.height(Gap.m))
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                ) {
-                    Column(Modifier.padding(Pad.card)) {
-                        Text("群组点位探测", style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(Gap.xs))
-                        Text(
-                            "官方地图上那些圆点如果不是兽聚，大概就是位置共享群组。这里把 /groups 的几种参数写法都发一遍，" +
-                                "看哪个会回带坐标的群组。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(Gap.m))
                         OutlinedButton(
                             onClick = {
                                 if (probing) return@OutlinedButton
@@ -997,6 +820,13 @@ fun NearbyScreen(
  * 群组点位探测：官方地图上的「位置共享群组」圆点，很可能来自某个带 bbox / 半径参数的 /groups 变体。
  * 这里把可能的参数写法排成一排，谁回了带坐标的群组就用谁；全都没坐标就是真没有。
  */
+/**
+ * 位置共享群组点位：已关停。
+ * 服务端只有密文，密钥在成员客户端之间协商；第三方客户端没有合规路径拿到坐标。
+ * 该功能不再请求任何接口，只在界面上留一行占位。
+ */
+private const val LIVE_MAP_POINTS_ENABLED = false
+
 private val GROUP_VARIANTS = listOf(
     "/api/live-map/groups",
     "/api/live-map/groups?lat=22.8170&lng=108.3665&radius=2000",
@@ -1008,19 +838,6 @@ private val GROUP_VARIANTS = listOf(
 )
 
 private val PROBE_PATHS = listOf(
-    "地图数据" to "/api/map",
-    "附近群组" to "/api/live-map/groups",
-    "群组邀请" to "/api/live-map/groups/invites/x",
-    "位置点" to "/api/live-map/locations",
-    "附近的人" to "/api/live-map/users/search?q=a",
-    "共享记录" to "/api/live-map/direct/shares",
-    "地图设置" to "/api/live-map/settings",
-    "顺缘雷达" to "/api/radar/serendipity",
-    "群组详情" to "/api/live-map/groups/f2628274-f053-4850-bd73-f98bf10bfda3",
-    "位置点(全量)" to "/api/live-map/locations?scope=all",
-    "地图点位" to "/api/live-map/map",
-    "标记点" to "/api/live-map/markers",
-    "用户列表" to "/api/live-map/users?limit=20",
     "兽聚全量" to "/api/destinations/gatherings/search?q=&limit=45",
 )
 
@@ -1366,54 +1183,21 @@ private fun MapTab(
         }
 
         Column(Modifier.fillMaxWidth().padding(horizontal = Pad.screen)) {
-            if (entered == null) {
-                if (mapGroups.isNotEmpty()) {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Text("位置共享群组", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        "位置共享群组",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    mapGroups.forEach { g ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable { onEnter(g) }
-                                .padding(vertical = 8.dp, horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(g.name, style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "${g.memberCount} 人",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Text(
-                        "点进去才加载这个群的点位，和你截图里官方的操作一致。",
+                        "官方未开放。成员点位在服务端只有密文，密钥在成员客户端之间协商，" +
+                            "第三方客户端没有可用的读取路径，本页不再请求相关接口。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(entered.name, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "${entered.memberCount} 人 · $memStatus",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = onExit) { Text("退出") }
                 }
             }
             Spacer(Modifier.height(Gap.xs))
@@ -1443,16 +1227,8 @@ private fun MapTab(
                 Spacer(Modifier.height(Gap.xs))
             }
             Text(
-                if (clusters.isNotEmpty()) {
-                    "绿圈 = 按城市聚合的人数（越大 = 该城市的人越多，${clusters.size} 个城市）；蓝点是公开兽聚；土黄点是你。" +
-                        "城市粒度是成员主动选择的共享等级，本来就以城市形式交给服务端，不是解密出来的。"
-                } else if (groupCount > 0) {
-                    "蓝点 = 公开兽聚；带光晕的是 $groupCount 个带坐标的位置共享群组；土黄点是你。" +
-                        "群组成员的实时位置仍是端到端加密，进群才由官方客户端本地解密，本客户端不解。"
-                } else {
-                    "蓝点是公开兽聚（点越大 = 该城市在公开资料里记录到的兽兽越多）；土黄点是你。" +
-                        "位置共享群组只要有坐标就会出现在这里，现在一个都没拿到 —— 去「对照」页跑群组点位探测。"
-                },
+                "蓝点 = 公开兽聚（点越大 = 该城市在公开资料里记录到的兽兽越多）；土黄点是你。" +
+                    "位置共享群组的成员点位 —— 官方未开放给第三方。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1549,93 +1325,15 @@ private fun GroupsTab(
                 ),
             ) {
                 Column(Modifier.padding(Pad.card)) {
-                    Text("群组点位自动探测", style = MaterialTheme.typography.titleSmall)
+                    Text("位置共享群组点位", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(Gap.xs))
                     Text(
-                        if (probeRows.isEmpty()) "进这一页就会自动发，等一下。"
-                        else "七个 /groups 变体的返回，坐标列是解析出来的群组坐标数。",
+                        "官方未开放。成员位置是群内端到端加密上报的，服务端只存密文，" +
+                            "密钥在成员客户端之间协商，第三方客户端没有合规的读取路径 —— " +
+                            "这块功能已关停，不再请求任何接口。下面只剩公开的群组名单。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    probeRows.forEach { (path, code, note) ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(path, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                Text(
-                                    note,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Text(
-                                if (code < 0) "失败" else "HTTP $code",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (code in 200..299) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                    if (probeKeys.isNotEmpty()) {
-                        Spacer(Modifier.height(Gap.s))
-                        Text(
-                            "群组对象实际字段：",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        Text(
-                            probeKeys.joinToString(" / "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(Gap.s))
-                    Text(
-                        "成员位置接口：${members.size} 条",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    if (members.isEmpty()) {
-                        Text(
-                            "/live-map/locations 目前没回任何条目（或条目里连城市都没有）。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        members.take(10).forEach { m ->
-                            Text(
-                                m.name + " · " + m.city.ifBlank { "无城市" } +
-                                    (" " + m.granularity).takeIf { m.granularity.isNotBlank() }.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    val topCities = remember(members) {
-                        members.filter { it.city.isNotBlank() }
-                            .groupBy { it.city.trim() }
-                            .map { it.key to it.value.size }
-                            .sortedByDescending { it.second }
-                            .take(5)
-                    }
-                    if (topCities.isNotEmpty()) {
-                        Text(
-                            "城市聚合：" + topCities.joinToString("，") { "${it.first} ${it.second}" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    if (cityRows.isNotEmpty()) {
-                        Spacer(Modifier.height(Gap.s))
-                        Text("带城市字段的群组 ${cityRows.size} 个（已按兽聚城市锚点画到地图上）",
-                            style = MaterialTheme.typography.labelMedium)
-                        cityRows.take(8).forEach { (name, city, m) ->
-                            Text(
-                                "$name → $city" + if (m > 0) " · $m 人" else "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
                 }
             }
         }
