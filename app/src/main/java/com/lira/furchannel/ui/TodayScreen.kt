@@ -1,10 +1,18 @@
 package com.lira.furchannel.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,6 +32,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +46,7 @@ import com.lira.furchannel.data.WebFeed
 import com.lira.furchannel.data.toPost
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -281,7 +291,8 @@ fun TodayScreen(
         }
 
         if (loading && posts.isEmpty()) {
-            StateBox(loading = true, error = null, empty = null)
+            // 动效开着走骨架屏：占位块和真卡片同形同高，数据到了原地收成内容
+            if (Motion.enabled) SkeletonFeed() else StateBox(loading = true, error = null, empty = null)
             return@Column
         }
         if (error != null && posts.isEmpty()) {
@@ -326,9 +337,10 @@ fun TodayScreen(
                     contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
                     verticalArrangement = Arrangement.spacedBy(Gap.m),
                 ) {
-                    items(posts, key = { it.id }) { post ->
+                    itemsIndexed(posts, key = { _, p -> p.id }) { i, post ->
                         PostCard(
                             post = post,
+                            index = i,
                             onClick = { origin -> onOpenPost(post, origin) },
                             onAuthor = { onOpenProfile(post.user) },
                         )
@@ -345,8 +357,19 @@ internal fun PostCard(
     post: TodayPost,
     onClick: (Rect?) -> Unit,
     onAuthor: () -> Unit,
+    index: Int = 0,
 ) {
     val img = post.images.firstOrNull()
+    // 首屏前 5 张错峰上浮：只在进入组合时跑一次，滚动回来不再重播
+    val enter = remember { Animatable(if (Motion.enabled && index in 0..4) 0f else 1f) }
+    LaunchedEffect(index) {
+        if (Motion.enabled && index in 0..4) {
+            delay(Motion.stagger(index))
+            enter.animateTo(1f, Motion.pop())
+        } else {
+            enter.snapTo(1f)
+        }
+    }
     // 记下卡片在窗口里的位置，交给「从哪来到哪去」的展开动画当起点
     var bounds by remember { mutableStateOf<Rect?>(null) }
     Card(
@@ -355,6 +378,14 @@ internal fun PostCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                // 动画值只在 draw 阶段读：不触发重组，也不触发重新布局
+                val p = enter.value
+                if (p < 1f) {
+                    translationY = (1f - p) * 12.dp.toPx()
+                    alpha = 0.2f + 0.8f * p
+                }
+            }
             .onGloballyPositioned { bounds = it.boundsInWindow() },
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -493,4 +524,97 @@ internal fun niceDate(s: String?): String? {
         val d = s.substring(8, 10).trimStart('0')
         "${m}月${d}日"
     }.getOrNull()
+}
+
+/**
+ * 首屏骨架：形状、内边距、圆角都跟真卡片一致。
+ * 整块只用一个 graphicsLayer 做呼吸，脉冲值在 draw 阶段读，不产生每帧重组。
+ */
+@Composable
+private fun SkeletonFeed() {
+    val pulse = rememberInfiniteTransition(label = "skeleton")
+    val a by pulse.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "skeletonAlpha",
+    )
+    ListViewport {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(top = Gap.s)
+                .graphicsLayer { alpha = if (Motion.enabled) a else 0.6f },
+            verticalArrangement = Arrangement.spacedBy(Gap.m),
+        ) {
+            repeat(3) { i -> SkeletonCard(i) }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonCard(index: Int) {
+    val fill = MaterialTheme.colorScheme.surfaceContainerHighest
+    val tone = MaterialTheme.colorScheme.surfaceContainerLow
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = tone),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(AvatarSize.row)
+                        .clip(CircleShape)
+                        .background(fill),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.32f)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(fill),
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.22f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(fill.copy(alpha = 0.6f)),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(if (index % 2 == 0) 1.4f else 1f)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(fill),
+            )
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth(0.82f)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(fill),
+            )
+            Spacer(Modifier.height(7.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth(0.46f)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(fill),
+            )
+        }
+    }
 }

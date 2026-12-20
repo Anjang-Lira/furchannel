@@ -106,6 +106,10 @@ fun AppRoot(
     pawEnabled: Boolean = true,
     onTogglePaw: (Boolean) -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit = {},
+    motionEnabled: Boolean = true,
+    onToggleMotion: (Boolean) -> Unit = {},
+    meterEnabled: Boolean = false,
+    onToggleMeter: (Boolean) -> Unit = {},
     deepLink: Uri? = null,
     onDeepLinkHandled: () -> Unit = {},
 ) {
@@ -431,6 +435,10 @@ fun AppRoot(
                     onTogglePalette = onTogglePalette,
                     onToggleWebPost = onToggleWebPost,
                     onOpenWebPost = { stack.add(Overlay.Write) },
+                    motionEnabled = motionEnabled,
+                    onToggleMotion = onToggleMotion,
+                    meterEnabled = meterEnabled,
+                    onToggleMeter = onToggleMeter,
                 )
 
                 Overlay.Write -> ComposerScreen(
@@ -602,7 +610,7 @@ fun AppRoot(
                 AnimatedContent(
                     targetState = top,
                     transitionSpec = {
-                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                        fadeIn(Motion.quick()) togetherWith fadeOut(Motion.quick())
                     },
                     label = "overlay",
                 ) { shown ->
@@ -826,9 +834,9 @@ private fun PaneSlide(
     val anim = remember(key) { Animatable(if (visible) 0f else 1f) }
     LaunchedEffect(key, visible) {
         if (visible) {
-            anim.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+            anim.animateTo(1f, Motion.slide())
         } else {
-            anim.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+            anim.animateTo(0f, Motion.quick())
             onHidden()
         }
     }
@@ -860,15 +868,9 @@ private fun ContainerTransform(
     val anim = remember(key) { Animatable(0f) }
     LaunchedEffect(key, visible) {
         if (visible) {
-            anim.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.92f, stiffness = 380f),
-            )
+            anim.animateTo(targetValue = 1f, animationSpec = Motion.pop())
         } else {
-            anim.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-            )
+            anim.animateTo(targetValue = 0f, animationSpec = Motion.quick())
             onHidden()
         }
     }

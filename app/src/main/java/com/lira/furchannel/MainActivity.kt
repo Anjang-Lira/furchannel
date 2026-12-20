@@ -9,7 +9,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
@@ -18,7 +20,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -26,7 +30,9 @@ import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Vdp
 import com.lira.furchannel.ui.AppRoot
+import com.lira.furchannel.ui.FrameMeterOverlay
 import com.lira.furchannel.ui.FurCardTheme
+import com.lira.furchannel.ui.Motion
 import com.lira.furchannel.ui.Palette
 
 class MainActivity : ComponentActivity() {
@@ -62,6 +68,10 @@ class MainActivity : ComponentActivity() {
             // 附近扩展：实验功能，默认关闭，读过的免责声明版本存在 prefs
             // Today 互动扩展：击爪（评论官方没有接口，见设置页说明）
             var extPaw by remember { mutableStateOf(prefs.getBoolean("ext_paw", true)) }
+            // 动效模块：整套手感的总开关，默认开。关掉只退动效、不改布局
+            var motionOn by remember { mutableStateOf(prefs.getBoolean("ext_motion", true)) }
+            // 帧耗时浮层：自己看卡不卡用，默认关
+            var meterOn by remember { mutableStateOf(prefs.getBoolean("motion_meter", false)) }
             val dark = when (themeMode) {
                 "light" -> false
                 "dark" -> true
@@ -80,11 +90,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // 动效单例与 prefs 对齐：页面里直接读 Motion.enabled，不必层层传参
+            SideEffect {
+                Motion.enabled = motionOn
+                Motion.meter = meterOn
+            }
+
             FurCardTheme(dark = dark, dynamic = dynamicColor, palette = palette) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
+                    Box(Modifier.fillMaxSize()) {
                     val api = remember { FurApi(ctx) }
                     val favs = remember { FavoriteStore(ctx) }
                     val vdp = remember { Vdp(ctx) }
@@ -137,9 +154,27 @@ class MainActivity : ComponentActivity() {
                             extPaw = on
                             prefs.edit().putBoolean("ext_paw", on).apply()
                         },
+                        motionEnabled = motionOn,
+                        onToggleMotion = { on ->
+                            motionOn = on
+                            prefs.edit().putBoolean("ext_motion", on).apply()
+                        },
+                        meterEnabled = meterOn,
+                        onToggleMeter = { on ->
+                            meterOn = on
+                            prefs.edit().putBoolean("motion_meter", on).apply()
+                        },
                         deepLink = pendingLink,
                         onDeepLinkHandled = { pendingLink = null },
                     )
+                    if (meterOn) {
+                        FrameMeterOverlay(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 44.dp, end = 10.dp),
+                        )
+                    }
+                    }
                 }
             }
         }
