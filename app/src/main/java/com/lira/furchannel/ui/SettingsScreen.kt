@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Extension
@@ -72,6 +73,9 @@ fun SettingsScreen(
     onOpenSearch: () -> Unit = {},
     cloudEnabled: Boolean = false,
     onToggleCloud: (Boolean) -> Unit = {},
+    socialEnabled: Boolean = false,
+    onToggleSocial: (Boolean) -> Unit = {},
+    onOpenSocial: () -> Unit = {},
     paletteEnabled: Boolean = false,
     palette: Palette = Palette.Amber,
     onPickPalette: (Palette) -> Unit = {},
@@ -145,6 +149,9 @@ fun SettingsScreen(
                 onOpenSearch = onOpenSearch,
                 cloudEnabled = cloudEnabled,
                 onToggleCloud = onToggleCloud,
+                socialEnabled = socialEnabled,
+                onToggleSocial = onToggleSocial,
+                onOpenSocial = onOpenSocial,
                 onTogglePaw = onTogglePaw,
                 onToggleWebPost = onToggleWebPost,
                 onOpenWebPost = onOpenWebPost,
@@ -203,7 +210,7 @@ private fun RootPage(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text("扩展") },
-                    supportingContent = { Text("可开关的 Beta 扩展：发帖与编辑、互动、配色、搜索、云端档案") },
+                    supportingContent = { Text("可开关的 Beta 扩展：发帖与编辑、互动、配色、搜索、云端档案、社交") },
                     leadingContent = { Icon(Icons.Filled.Extension, null) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -418,6 +425,9 @@ private fun ExtrasPage(
     onOpenSearch: () -> Unit = {},
     cloudEnabled: Boolean = false,
     onToggleCloud: (Boolean) -> Unit = {},
+    socialEnabled: Boolean = false,
+    onToggleSocial: (Boolean) -> Unit = {},
+    onOpenSocial: () -> Unit = {},
     onToggleWebPost: (Boolean) -> Unit,
     onOpenWebPost: () -> Unit,
 ) {
@@ -506,6 +516,30 @@ private fun ExtrasPage(
                     trailingContent = {
                         Switch(checked = cloudEnabled, onCheckedChange = onToggleCloud)
                     },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    headlineContent = { Text("社交") },
+                    supportingContent = {
+                        Text(
+                            if (socialEnabled) {
+                                "已开启：通知中心与扩列。「我的」页会出现入口，别的兽兽主页的扩列也能直接发"
+                            } else {
+                                "打开后「我的」页出现入口：通知中心（未读、点开即已读、全部已读）与扩列申请（同意 / 拒绝）"
+                            },
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.Forum, null) },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (socialEnabled) {
+                                TextButton(onClick = onOpenSocial) { Text("打开") }
+                            }
+                            Switch(checked = socialEnabled, onCheckedChange = onToggleSocial)
+                        }
+                    },
+                    modifier = Modifier.clickable { onOpenSocial() },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))

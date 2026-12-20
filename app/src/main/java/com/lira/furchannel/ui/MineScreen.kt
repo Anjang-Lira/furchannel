@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
@@ -60,6 +61,10 @@ fun MineScreen(
     cloudEnabled: Boolean = false,
     onOpenCloud: () -> Unit = {},
     cloudStore: CloudStore? = null,
+    /** 「社交」扩展：通知中心 + 扩列 */
+    socialEnabled: Boolean = false,
+    onOpenSocial: () -> Unit = {},
+    onToggleSocial: (Boolean) -> Unit = {},
     onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -75,6 +80,17 @@ fun MineScreen(
         if (!loggedIn || !cloudEnabled || repo == null) return@LaunchedEffect
         summary = repo.cached()
         summary = runCatching { repo.refresh() }.getOrDefault(summary)
+    }
+
+    // 社交扩展的未读数：只拉 1 条做探测，服务端无论给几条都会带 unread_count
+    var unread by remember { mutableIntStateOf(0) }
+    LaunchedEffect(loggedIn, socialEnabled) {
+        if (!loggedIn || !socialEnabled) {
+            unread = 0
+            return@LaunchedEffect
+        }
+        runCatching { api.notices(page = 1, limit = 1) }
+            .onSuccess { unread = it.unread }
     }
 
     LaunchedEffect(loggedIn) {
@@ -205,6 +221,53 @@ fun MineScreen(
                                 modifier = Modifier.weight(1f),
                             ) { Text("收藏 $favCount") }
                         }
+                    }
+                }
+            }
+        }
+
+        /* ---------- 社交（置顶栏目，通知 + 扩列） ---------- */
+        if (loggedIn && socialEnabled) {
+            item("social") {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSocial),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(Pad.card),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Forum, null, Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(Gap.m))
+                        Column(Modifier.weight(1f)) {
+                            Text("社交", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                if (unread > 0) "通知 $unread 条未读 · 扩列申请"
+                                else "通知中心 · 扩列申请",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (unread > 0) {
+                            Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                Text(
+                                    if (unread > 99) "99+" else unread.toString(),
+                                    modifier = Modifier.padding(horizontal = 6.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(Gap.s))
+                        }
+                        Icon(
+                            Icons.Filled.ChevronRight, null, Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

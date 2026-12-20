@@ -56,6 +56,8 @@ class MainActivity : ComponentActivity() {
             var palette by remember { mutableStateOf(Palette.of(prefs.getString("palette", null))) }
             // 云端档案扩展：足迹 / 名片夹 / 权益，服务端同步 + 本地缓存，默认关闭
             var cloudExt by remember { mutableStateOf(prefs.getBoolean("ext_cloud", false)) }
+            // 社交扩展：通知中心 + 扩列，默认关闭
+            var socialExt by remember { mutableStateOf(prefs.getBoolean("ext_social", false)) }
             // Today 互动扩展：击爪（评论官方没有接口，见设置页说明）
             var extPaw by remember { mutableStateOf(prefs.getBoolean("ext_paw", true)) }
             val dark = when (themeMode) {
@@ -112,6 +114,11 @@ class MainActivity : ComponentActivity() {
                         onToggleCloud = { on ->
                             cloudExt = on
                             prefs.edit().putBoolean("ext_cloud", on).apply()
+                        },
+                        socialEnabled = socialExt,
+                        onToggleSocial = { on ->
+                            socialExt = on
+                            prefs.edit().putBoolean("ext_social", on).apply()
                         },
                         paletteEnabled = paletteExt,
                         palette = palette,

@@ -26,11 +26,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.lira.furchannel.data.ApiException
 import com.lira.furchannel.data.Character
+import com.lira.furchannel.data.ContactResult
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
@@ -65,6 +69,11 @@ fun DetailScreen(
     var webLines by remember(profileKey) { mutableStateOf<List<String>?>(null) }
     var webBusy by remember(profileKey) { mutableStateOf(false) }
     var webErr by remember(profileKey) { mutableStateOf<String?>(null) }
+    // 扩列：原生发一条 POST，成功即互换 QQ
+    var contactBusy by remember(profileKey) { mutableStateOf(false) }
+    var contactErr by remember(profileKey) { mutableStateOf<String?>(null) }
+    var contactOk by remember(profileKey) { mutableStateOf<ContactResult?>(null) }
+    val clip = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
     // 进页面先把资料补全：username 优先（接口不认数字 id，这正是之前
@@ -239,7 +248,7 @@ fun DetailScreen(
                 }
             }
 
-            /* ---------- 扩列 ---------- */
+            /* ---------- 扩列（原生：POST /users/{username}/contact-request） ---------- */
             item("contact") {
                 Card(
                     shape = MaterialTheme.shapes.large,
@@ -267,32 +276,118 @@ fun DetailScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
+                            } else if (p.contactLevel > 0) {
+                                Text(
+                                    "C${p.contactLevel}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Gap.xs))
                         Text(
-                            p.contactState.ifBlank {
-                                if (loggedIn) "本客户端只读，扩列请到网页版操作"
-                                else "登录后才能扩列"
+                            when {
+                                !loggedIn -> "登录后才能扩列"
+                                p.hasContacted -> "你们已经互换过联系方式了"
+                                p.contactState.isNotBlank() -> p.contactState
+                                else -> "发一条扩列申请，对方同意后服务端会把 QQ 互换给对方"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!loggedIn) {
-                                OutlinedButton(onClick = onLogin) { Text("登录兽频道") }
+
+                        contactErr?.let {
+                            Spacer(Modifier.height(Gap.s))
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+
+                        Spacer(Modifier.height(Gap.m))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Gap.s),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            when {
+                                !loggedIn -> OutlinedButton(onClick = onLogin) { Text("登录兽频道") }
+
+                                p.hasContacted -> FilledTonalButton(
+                                    onClick = {},
+                                    enabled = false,
+                                ) { Text("已扩列") }
+
+                                else -> FilledTonalButton(
+                                    onClick = {
+                                        if (contactBusy) return@FilledTonalButton
+                                        val name = p.username.ifBlank { profileKey }
+                                        contactBusy = true
+                                        contactErr = null
+                                        scope.launch {
+                                            runCatching { api.contactRequest(name) }
+                                                .onSuccess { r ->
+                                                    contactOk = r
+                                                    p = p.copy(
+                                                        hasContacted = true,
+                                                        contactCanRequest = false,
+                                                    )
+                                                }
+                                                .onFailure {
+                                                    contactErr = (it as? ApiException)?.message
+                                                        ?: it.message ?: "扩列失败"
+                                                }
+                                            contactBusy = false
+                                        }
+                                    },
+                                    enabled = !contactBusy &&
+                                        (p.contactCanRequest || p.contactState.isBlank()),
+                                ) {
+                                    if (contactBusy) {
+                                        CircularProgressIndicator(
+                                            Modifier.size(16.dp), strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Filled.Pets, null, Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(Gap.xs))
+                                        Text("发扩列申请")
+                                    }
+                                }
                             }
-                            FilledTonalButton(
+                            TextButton(
                                 onClick = { onOpenWeb("${FurApi.SITE}/u/${p.username}") },
-                            ) {
-                                Icon(Icons.Filled.OpenInBrowser, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("网页版扩列")
-                            }
+                            ) { Text("网页版") }
                         }
                     }
                 }
+            }
+
+            if (contactOk != null) {
+                val r = contactOk!!
+                AlertDialog(
+                    onDismissRequest = { contactOk = null },
+                    title = { Text("扩列成功") },
+                    text = {
+                        Text(
+                            if (r.qq.isNotBlank())
+                                "已和 ${p.displayName} 互换联系方式：QQ ${r.qq}"
+                            else r.message.ifBlank { "申请已发出，等对方同意" },
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { contactOk = null }) { Text("知道了") }
+                    },
+                    dismissButton = {
+                        if (r.qq.isNotBlank()) {
+                            TextButton(onClick = {
+                                clip.setText(AnnotatedString(r.qq))
+                                contactOk = null
+                            }) { Text("复制 QQ") }
+                        }
+                    },
+                )
             }
 
             /* ---------- 网页版补充（API 没给的字段从网页读） ---------- */

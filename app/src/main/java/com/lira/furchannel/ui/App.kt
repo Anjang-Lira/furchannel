@@ -77,6 +77,8 @@ private sealed interface Overlay {
     data object Search : Overlay
     /** 扩展：云端档案（浏览足迹 / 名片夹 / 权益） */
     data object Cloud : Overlay
+    /** 扩展：社交（通知中心 + 扩列） */
+    data object Social : Overlay
 }
 
 @Composable
@@ -93,6 +95,8 @@ fun AppRoot(
     onToggleSearch: (Boolean) -> Unit = {},
     cloudEnabled: Boolean = false,
     onToggleCloud: (Boolean) -> Unit = {},
+    socialEnabled: Boolean = false,
+    onToggleSocial: (Boolean) -> Unit = {},
     paletteEnabled: Boolean = false,
     palette: Palette = Palette.Amber,
     onPickPalette: (Palette) -> Unit = {},
@@ -271,6 +275,9 @@ fun AppRoot(
                     onOpenSearch = { stack.add(Overlay.Search) },
                     cloudEnabled = cloudEnabled,
                     onOpenCloud = { stack.add(Overlay.Cloud) },
+                    socialEnabled = socialEnabled,
+                    onOpenSocial = { stack.add(Overlay.Social) },
+                    onToggleSocial = onToggleSocial,
                     cloudStore = cloudStore,
                     onMessage = { message = it },
                 )
@@ -293,6 +300,18 @@ fun AppRoot(
                     onMessage = { message = it },
                     pawAllowed = pawEnabled,
                     shareAllowed = pawEnabled,
+                )
+
+                Overlay.Social -> SocialScreen(
+                    api = api,
+                    loggedIn = loggedIn,
+                    onBack = { popOverlay() },
+                    onLogin = { showLogin = true },
+                    onOpenPost = { id -> stack.add(Overlay.Post(TodayPost(id = id), null)) },
+                    onOpenProfile = { u ->
+                        stack.add(Overlay.User(u, Profile(username = u)))
+                    },
+                    onMessage = { message = it },
                 )
 
                 is Overlay.User -> DetailScreen(
@@ -364,6 +383,9 @@ fun AppRoot(
                     onOpenSearch = { stack.add(Overlay.Search) },
                     cloudEnabled = cloudEnabled,
                     onToggleCloud = onToggleCloud,
+                    socialEnabled = socialEnabled,
+                    onToggleSocial = onToggleSocial,
+                    onOpenSocial = { stack.add(Overlay.Social) },
                     paletteEnabled = paletteEnabled,
                     palette = palette,
                     onPickPalette = onPickPalette,

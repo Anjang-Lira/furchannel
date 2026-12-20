@@ -479,6 +479,95 @@ class FurApi(private val ctx: Context) {
         }
     }
 
+    /* ---------- 社交扩展：通知中心 + 扩列 ---------- */
+
+    /**
+     * 带鉴权的写入（Bearer + X-Client-Platform: web）。
+     * 网页版所有扩列/通知接口都只带 Bearer，没有别的签名头。
+     */
+    private suspend fun writeJson(
+        method: String,
+        path: String,
+        body: String = "{}",
+    ): JsonObject = withContext(Dispatchers.IO) {
+        val t = token ?: throw ApiException("登录后才能使用")
+        val req = Request.Builder()
+            .url(BASE + path)
+            .header("Authorization", "Bearer $t")
+            .header("X-Client-Platform", "web")
+            .header("Content-Type", "application/json")
+            .method(method, body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+            if (obj == null && raw.trimStart().startsWith("<")) {
+                throw ApiException("被站点风控拦了，过一会儿再试")
+            }
+            if (!resp.isSuccessful || obj?.get("success").bool() == false) {
+                val msg = obj?.get("message").str()
+                throw ApiException(msg ?: writeHint(resp.code))
+            }
+            obj ?: throw ApiException("返回内容无法解析")
+        }
+    }
+
+    /** 通知列表。page 从 1 开始，服务端 limit 上限未知，网页版用 20。 */
+    suspend fun notices(
+        page: Int = 1,
+        limit: Int = 20,
+        unreadOnly: Boolean = false,
+    ): NoticePage {
+        val unread = if (unreadOnly) "&unread_only=true" else ""
+        return SocialParser.noticePage(
+            get("/api/notifications?page=$page&limit=$limit$unread", auth = true, noCache = true),
+        )
+    }
+
+    suspend fun noticeRead(id: String) {
+        writeJson("PUT", "/api/notifications/" + java.net.URLEncoder.encode(id, "UTF-8") + "/read")
+    }
+
+    suspend fun noticesReadAll() {
+        writeJson("PUT", "/api/notifications/read-all")
+    }
+
+    /** 我收到的扩列申请（50 条，服务端没有分页参数） */
+    suspend fun contactRecords(limit: Int = 50): List<ContactRecord> =
+        SocialParser.contactRecords(
+            get("/api/users/me/contact-request-records?limit=$limit", auth = true, noCache = true),
+        )
+
+    suspend fun contactApprove(uuid: String) {
+        writeJson(
+            "POST",
+            "/api/users/contact-requests/" + java.net.URLEncoder.encode(uuid, "UTF-8") + "/approve",
+        )
+    }
+
+    suspend fun contactReject(uuid: String) {
+        writeJson(
+            "POST",
+            "/api/users/contact-requests/" + java.net.URLEncoder.encode(uuid, "UTF-8") + "/reject",
+        )
+    }
+
+    /**
+     * 主动扩列：网页版就是一条 POST，成功即互换 QQ，返回里带 qq。
+     * 失败时服务端会在 contact_request.reason_code 里给原因（今日次数用完等）。
+     */
+    suspend fun contactRequest(username: String): ContactResult {
+        val k = java.net.URLEncoder.encode(username, "UTF-8")
+        val root = runCatching { writeJson("POST", "/api/users/$k/contact-request") }
+            .getOrElse { e -> throw e }
+        val r = SocialParser.contactResult(root)
+        // 官方口径：拿到 QQ 才算扩上。没拿到就是被拒/次数用完，按失败处理
+        if (r.qq.isBlank()) {
+            throw ApiException(r.message.ifBlank { "服务端没有返回联系方式" })
+        }
+        return r
+    }
+
     private fun writeHint(code: Int): String = when (code) {
         401 -> "登录已失效，重新登录一次"
         403 -> "当前登录只有读权限，发帖请走网页版"
