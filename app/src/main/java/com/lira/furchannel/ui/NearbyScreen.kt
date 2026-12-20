@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import com.lira.furchannel.data.JsonShape
 import com.lira.furchannel.data.LiveMapParser
 import com.lira.furchannel.data.MapPoint
 import androidx.compose.foundation.Canvas
@@ -122,6 +123,7 @@ fun NearbyScreen(
     var liveRaw by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var liveLoading by remember { mutableStateOf(false) }
     var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var rawMode by remember { mutableStateOf(false) }
     var probeRows by remember {
         mutableStateOf<List<Triple<String, String, Pair<Int, String>>>>(emptyList())
     }
@@ -301,24 +303,42 @@ fun NearbyScreen(
 
     rawDialog?.let { (path, body) ->
         val clip = LocalClipboardManager.current
+        val shape = remember(path, body) { JsonShape.lines(body).joinToString("\n") }
+        val shown = if (rawMode) body else shape
         AlertDialog(
             onDismissRequest = { rawDialog = null },
             title = { Text(path, style = MaterialTheme.typography.titleSmall) },
             text = {
-                SelectionContainer {
-                    Column(
-                        Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    ) {
-                        Text(
-                            body,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(
+                            selected = !rawMode,
+                            onClick = { rawMode = false },
+                            label = { Text("字段结构") },
                         )
+                        Spacer(Modifier.width(Gap.s))
+                        FilterChip(
+                            selected = rawMode,
+                            onClick = { rawMode = true },
+                            label = { Text("原始 JSON") },
+                        )
+                    }
+                    Spacer(Modifier.height(Gap.s))
+                    SelectionContainer {
+                        Column(
+                            Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        ) {
+                            Text(
+                                shown,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { clip.setText(AnnotatedString(body)) }) { Text("复制全部") }
+                TextButton(onClick = { clip.setText(AnnotatedString(shown)) }) { Text("复制") }
             },
             dismissButton = {
                 TextButton(onClick = { rawDialog = null }) { Text("关闭") }
@@ -564,7 +584,10 @@ fun NearbyScreen(
                             Spacer(Modifier.height(Gap.m))
                             probeRows.forEach { (label, path, res) ->
                                 val (code, body) = res
-                                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                                        .clickable { rawDialog = path to body },
+                                ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(label, style = MaterialTheme.typography.bodyMedium)
                                         Text(
@@ -685,6 +708,11 @@ private val PROBE_PATHS = listOf(
     "共享记录" to "/api/live-map/direct/shares",
     "地图设置" to "/api/live-map/settings",
     "顺缘雷达" to "/api/radar/serendipity",
+    "群组详情" to "/api/live-map/groups/f2628274-f053-4850-bd73-f98bf10bfda3",
+    "位置点(全量)" to "/api/live-map/locations?scope=all",
+    "地图点位" to "/api/live-map/map",
+    "标记点" to "/api/live-map/markers",
+    "用户列表" to "/api/live-map/users?limit=20",
 )
 
 /** 地图的三个点位来源：0 = 公开兽聚（匿名），1/2 = live-map 只读（需登录） */
