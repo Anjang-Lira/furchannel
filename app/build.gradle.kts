@@ -15,8 +15,8 @@ android {
         applicationId = "com.lira.furchannel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 83
-        versionName = "0.46.0-early"
+        versionCode = 84
+        versionName = "0.47.0-early"
 
         // 开放平台凭据：CI 用 Repository secret 注入，绝不写进仓库
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
