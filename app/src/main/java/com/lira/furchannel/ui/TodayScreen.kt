@@ -301,7 +301,7 @@ fun TodayScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(posts, key = { it.id }) { post ->
@@ -328,7 +328,7 @@ internal fun PostCard(
     var bounds by remember { mutableStateOf<Rect?>(null) }
     Card(
         onClick = { onClick(bounds) },
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .fillMaxWidth()
@@ -338,7 +338,7 @@ internal fun PostCard(
             // 作者行
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(CircleShape).clickable(onClick = onAuthor)) {
-                    Avatar(post.user.avatar, 36.dp)
+                    Avatar(post.user.avatar, AvatarSize.row)
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {

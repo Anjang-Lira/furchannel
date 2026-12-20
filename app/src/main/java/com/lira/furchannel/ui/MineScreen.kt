@@ -89,8 +89,8 @@ fun MineScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
+        verticalArrangement = Arrangement.spacedBy(Gap.m),
     ) {
         item("header") {
             Box(Modifier.padding(start = 8.dp)) {
@@ -101,7 +101,7 @@ fun MineScreen(
         /* ---------- 个人资料 ---------- */
         item("profile") {
             Card(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
@@ -140,7 +140,7 @@ fun MineScreen(
                     val p = me
                     Column(Modifier.padding(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(p?.avatar, 60.dp)
+                            Avatar(p?.avatar, AvatarSize.header)
                             Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +223,7 @@ fun MineScreen(
             }
 
             item("cloud-row") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Gap.m)) {
                     CloudTile(
                         title = "浏览足迹",
                         value = summary.stats.total.toString(),
@@ -299,7 +299,7 @@ fun MineScreen(
 
         item("s-card") {
             Card(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
@@ -366,7 +366,7 @@ fun MineScreen(
         if (loggedIn) {
             item("logout") {
                 Card(
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
@@ -428,27 +428,17 @@ fun FavoritesScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
-            Spacer(Modifier.width(4.dp))
-            Column {
-                Text("收藏", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "${list.size} 只兽兽",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        OverlayTopBar(
+            title = "收藏",
+            subtitle = "${list.size} 只兽兽",
+            onBack = onBack,
+        )
         if (list.isEmpty()) {
             StateBox(loading = false, error = null, empty = "还没有收藏任何兽兽")
             return@Column
         }
         LazyColumn(
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.m),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(list, key = { it.username }) { p ->

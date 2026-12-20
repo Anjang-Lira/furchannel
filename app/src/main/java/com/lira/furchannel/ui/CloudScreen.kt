@@ -180,26 +180,17 @@ fun CloudScreen(
 
     // 覆盖层是全屏 Surface，不带 Scaffold 的 inset，这里自己避开状态栏
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        OverlayTopBar(
+            title = "云端档案",
+            subtitle = when {
+                !loggedIn -> "登录后同步服务端的足迹与名片"
+                syncedAt != null -> "同步于 " + fmtTime(syncedAt!!) +
+                    if (fromCache) " · 本地缓存" else " · 已是最新"
+                loading -> "正在同步…"
+                else -> "足迹 · 名片夹 · 权益"
+            },
+            onBack = onBack,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
-            Spacer(Modifier.width(4.dp))
-            Column(Modifier.weight(1f)) {
-                Text("云端档案", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    when {
-                        !loggedIn -> "登录后同步服务端的足迹与名片"
-                        syncedAt != null -> "同步于 " + fmtTime(syncedAt!!) +
-                            if (fromCache) " · 本地缓存" else " · 已是最新"
-                        loading -> "正在同步…"
-                        else -> "足迹 · 名片夹 · 权益"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             IconButton(
                 onClick = { tick++ },
                 enabled = loggedIn && !loading,
@@ -240,7 +231,7 @@ fun CloudScreen(
             }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Gap.xs))
 
         when (tab) {
             0 -> FootprintTab(
@@ -295,8 +286,8 @@ private fun FootprintTab(
     }
     val grouped = list.groupBy { it.day.ifBlank { "更早" } }
     LazyColumn(
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
+        verticalArrangement = Arrangement.spacedBy(Gap.m),
     ) {
         item("stats") {
             Card(
@@ -306,7 +297,7 @@ private fun FootprintTab(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
+                Column(Modifier.padding(horizontal = Pad.card, vertical = Pad.card)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Column {
                             Text(
@@ -319,7 +310,7 @@ private fun FootprintTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Spacer(Modifier.width(32.dp))
+                        Spacer(Modifier.width(Gap.xl))
                         Column {
                             Text(
                                 stats.today.toString(),
@@ -335,16 +326,16 @@ private fun FootprintTab(
                     }
 
                     if (stats.most.isNotEmpty()) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(Gap.l))
                         HorizontalDivider()
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(Gap.m))
                         Text(
                             "最常访问",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(10.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Spacer(Modifier.height(Gap.s))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.m)) {
                             itemsIndexed(stats.most.take(8)) { _, f ->
                                 Row(
                                     Modifier
@@ -352,7 +343,7 @@ private fun FootprintTab(
                                         .clickable { onOpenProfile(f.asProfile()) },
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Avatar(f.avatar, 32.dp)
+                                    Avatar(f.avatar, AvatarSize.row)
                                     Spacer(Modifier.width(8.dp))
                                     Column {
                                         Text(
@@ -381,7 +372,7 @@ private fun FootprintTab(
                     dayLabel(day),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp, top = 12.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(start = Gap.s, top = Gap.m),
                 )
             }
             itemsIndexed(rows) { i, f ->
@@ -393,10 +384,10 @@ private fun FootprintTab(
                     modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(f.asProfile()) },
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        Modifier.padding(horizontal = Pad.card, vertical = Pad.rowV),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(f.avatar, 44.dp)
+                        Avatar(f.avatar, AvatarSize.row)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -448,8 +439,8 @@ private fun CardsTab(
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
+        verticalArrangement = Arrangement.spacedBy(Gap.m),
     ) {
         item("head") {
             Text(
@@ -468,10 +459,10 @@ private fun CardsTab(
                 modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(c.asProfile()) },
             ) {
                 Row(
-                    Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                    Modifier.padding(horizontal = Pad.card, vertical = Pad.rowV),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(c.avatar, 52.dp)
+                    Avatar(c.avatar, AvatarSize.card)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -531,8 +522,8 @@ private fun BenefitsTab(
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
+        verticalArrangement = Arrangement.spacedBy(Gap.m),
     ) {
         item("level") {
             Card(

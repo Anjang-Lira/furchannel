@@ -217,7 +217,7 @@ fun ComposerScreen(
 
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             /* ---------- 正文 ---------- */

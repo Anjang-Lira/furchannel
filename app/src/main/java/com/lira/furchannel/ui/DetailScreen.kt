@@ -130,7 +130,7 @@ fun DetailScreen(
         ) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 1120.dp).fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp),
+            contentPadding = PaddingValues(bottom = Gap.xl),
         ) {
             /* ---------- 横幅 + 头像 ---------- */
             item("head") {
@@ -163,7 +163,7 @@ fun DetailScreen(
                                 color = MaterialTheme.colorScheme.background,
                                 modifier = Modifier.padding(3.dp),
                             ) {
-                                Avatar(p.avatar, 84.dp)
+                                Avatar(p.avatar, AvatarSize.hero)
                             }
                         }
                         Column(Modifier.offset(y = (-24).dp)) {
@@ -430,7 +430,7 @@ fun DetailScreen(
                         SectionTitle("兽设", "${p.characters.size} 个")
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Gap.m),
                         ) {
                             items(p.characters, key = { it.id.ifBlank { it.name } }) { c ->
                                 CharacterCard(c)
@@ -447,7 +447,7 @@ fun DetailScreen(
                         SectionTitle("返图空间", "${p.images.size} 张")
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Gap.m),
                         ) {
                             items(p.images) { url ->
                                 Card(

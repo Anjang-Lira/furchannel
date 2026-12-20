@@ -90,25 +90,16 @@ fun SettingsScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { if (page == SettingPage.ROOT) onBack() else page = SettingPage.ROOT }) {
-                Icon(Icons.Filled.ArrowBack, "返回")
-            }
-            Spacer(Modifier.width(4.dp))
-            Text(
-                when (page) {
-                    SettingPage.ROOT -> "设置"
-                    SettingPage.PERSONAL -> "个性化"
-                    SettingPage.CACHE -> "缓存"
-                    SettingPage.EXTRAS -> "扩展"
-                    SettingPage.ABOUT -> "关于"
-                },
-                style = MaterialTheme.typography.titleLarge,
-            )
-        }
+        OverlayTopBar(
+            title = when (page) {
+                SettingPage.ROOT -> "设置"
+                SettingPage.PERSONAL -> "个性化"
+                SettingPage.CACHE -> "缓存"
+                SettingPage.EXTRAS -> "扩展"
+                SettingPage.ABOUT -> "关于"
+            },
+            onBack = { if (page == SettingPage.ROOT) onBack() else page = SettingPage.ROOT },
+        )
 
         when (page) {
             SettingPage.ROOT -> RootPage(
@@ -330,7 +321,7 @@ private fun PersonalPage(
         }
         item {
             Card(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = groupColor),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -713,7 +704,7 @@ private fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = color),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -755,8 +746,8 @@ private fun InfoRow(label: String, value: String) {
 private fun LazyListScaffold(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     androidx.compose.foundation.lazy.LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = Pad.screen, end = Pad.screen, top = Gap.s, bottom = Gap.xl),
+        verticalArrangement = Arrangement.spacedBy(Gap.m),
         content = content,
     )
 }

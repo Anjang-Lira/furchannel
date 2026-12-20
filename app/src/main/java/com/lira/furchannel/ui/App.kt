@@ -735,7 +735,7 @@ internal fun UserRow(p: Profile, onClick: () -> Unit) {
                     Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
-            leadingContent = { Avatar(p.avatar, 48.dp) },
+            leadingContent = { Avatar(p.avatar, AvatarSize.row) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }

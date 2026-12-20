@@ -76,20 +76,11 @@ fun RandomScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        OverlayTopBar(
+            title = "随机吸兽",
+            subtitle = "池子 ${deck.size} 条 · 今天 + 探索",
+            onBack = onBack,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
-            Spacer(Modifier.width(4.dp))
-            Column(Modifier.weight(1f)) {
-                Text("随机吸兽", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "池子 ${deck.size} 条 · 今天 + 探索",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             FilterChip(
                 selected = onlyImage,
                 onClick = { onlyImage = !onlyImage },
@@ -170,7 +161,7 @@ fun RandomScreen(
                             Spacer(Modifier.height(10.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(current.user.avatar, 28.dp)
+                            Avatar(current.user.avatar, AvatarSize.row)
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -244,7 +235,7 @@ fun RandomScreen(
 
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
                 FilledTonalButton(
                     onClick = { index = (index + 1).coerceAtLeast(0) },

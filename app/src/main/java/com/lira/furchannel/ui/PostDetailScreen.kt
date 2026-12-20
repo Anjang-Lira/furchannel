@@ -162,7 +162,7 @@ fun PostDetailScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 28.dp),
+                contentPadding = PaddingValues(bottom = Gap.xl),
             ) {
                 if (loading) {
                     item("img-load") {
@@ -382,7 +382,7 @@ private fun InfoBlock(
             Modifier.fillMaxWidth().clickable { onOpenProfile(live.user) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(live.user.avatar, 44.dp)
+            Avatar(live.user.avatar, AvatarSize.row)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(

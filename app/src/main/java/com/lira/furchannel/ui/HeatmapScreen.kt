@@ -81,21 +81,11 @@ fun HeatmapScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
-            Spacer(Modifier.width(4.dp))
-            Column(Modifier.weight(1f)) {
-                Text("发帖热力图", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    if (username == null) "登录后统计你自己的时间线" else "@$username · 最近 52 周",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        OverlayTopBar(
+            title = "发帖热力图",
+            subtitle = if (username == null) "登录后统计你自己的时间线" else "@$username · 最近 52 周",
+            onBack = onBack,
+        )
 
         if (username == null) {
             Column(
@@ -145,7 +135,7 @@ fun HeatmapScreen(
             /* 统计四格 */
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
                 StatCell("总条目", "${stats.total}", Modifier.weight(1f))
                 StatCell("有发帖天数", "${stats.activeDays}", Modifier.weight(1f))
@@ -213,7 +203,7 @@ fun HeatmapScreen(
 
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Gap.m),
             ) {
                 if (hasMore) {
                     FilledTonalButton(
