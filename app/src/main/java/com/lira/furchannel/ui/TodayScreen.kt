@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -329,16 +330,17 @@ fun TodayScreen(
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
             ) {
                 val listState = rememberLazyListState()
-                val pinPx = with(LocalDensity.current) { PinnedAuthorHeight.toPx() }
-                // 顶部正在被「吃掉」的那条：头像和 ID 钉住，图片在它下面滚
-                val pinned by remember(listState) {
+                // 只有「头顶已经越过视口顶线」的那一条在动，其余一律 0。
+                // 记 (下标, 越线像素)：越线多少，就把这张卡的图片往上收多少。
+                // 卡片自己的 offset 只由它前面那些卡决定，收图不影响它自己的位置，
+                // 所以这个反馈是单向的，不会来回抖。
+                val shrinkInfo by remember(listState) {
                     derivedStateOf {
                         val info = listState.layoutInfo
                         val vp = info.viewportStartOffset
-                        val top = info.visibleItemsInfo.firstOrNull { it.offset + it.size > vp + 1 }
-                        val post = top?.let { posts.getOrNull(it.index) }
-                        val eaten = if (top == null) 0f else (vp - top.offset).toFloat()
-                        if (post != null && post.images.isNotEmpty() && eaten >= pinPx) post else null
+                        val first = info.visibleItemsInfo.firstOrNull { it.offset < vp }
+                        if (first == null) -1 to 0
+                        else first.index to (vp - first.offset)
                     }
                 }
 
@@ -348,68 +350,15 @@ fun TodayScreen(
                     contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
                     verticalArrangement = Arrangement.spacedBy(Gap.m),
                 ) {
-                    items(posts, key = { it.id }) { post ->
+                    itemsIndexed(posts, key = { _, post -> post.id }) { index, post ->
                         PostCard(
                             post = post,
+                            shrinkPx = if (index == shrinkInfo.first) shrinkInfo.second else 0,
                             onClick = { origin -> onOpenPost(post, origin) },
                             onAuthor = { onOpenProfile(post.user) },
                         )
                     }
                 }
-
-                pinned?.let { p ->
-                    PinnedAuthorBar(post = p, onAuthor = { onOpenProfile(p.user) })
-                }
-            }
-        }
-    }
-}
-
-/** 钉住的作者条高度：与卡片里作者行等高，接上去看不出断档 */
-private val PinnedAuthorHeight = 60.dp
-
-/**
- * 带图帖子滚到顶线时钉住的作者条。
- * 位置固定的同时整条铺卡片底色，图片从它下面经过，切口被它挡住，
- * 所以永远看不到一张被切掉半截的卡片。
- */
-@Composable
-internal fun PinnedAuthorBar(
-    post: TodayPost,
-    onAuthor: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(PinnedAuthorHeight)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.clip(CircleShape).clickable(onClick = onAuthor)) {
-                Avatar(post.user.avatar, AvatarSize.row)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    post.user.displayName.ifBlank { "兽兽" },
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    listOfNotNull(
-                        niceDate(post.date),
-                        "@${post.user.username}".takeIf { post.user.username.isNotBlank() },
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
             }
         }
     }
@@ -419,6 +368,8 @@ internal fun PinnedAuthorBar(
 @Composable
 internal fun PostCard(
     post: TodayPost,
+    /** 这张卡顶部已被顶线吃掉多少像素：图片先按这个量往上收，收完才轮到头像和 ID */
+    shrinkPx: Int = 0,
     onClick: (Rect?) -> Unit,
     onAuthor: () -> Unit,
 ) {
@@ -459,7 +410,6 @@ internal fun PostCard(
             }
 
             if (!img.isNullOrBlank()) {
-                Spacer(Modifier.height(12.dp))
                 // 卡片图给个高度上限：大屏上一张竖图不该占满整屏。
                 // 超出时把显示比例往下拉（Crop 掉边上），而不是让卡片无限变高。
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -467,31 +417,43 @@ internal fun PostCard(
                     val minRatio = maxWidth / maxH
                     val raw = post.aspect.takeIf { it.isFinite() && it > 0f } ?: (4f / 3f)
                     val ratio = raw.coerceIn(0.7f, 1.6f).coerceAtLeast(minRatio)
-                    // 形状交给 Surface 定：内容一定被裁进圆角，跟图片本身的比例无关
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(ratio),
-                    ) {
-                        Box(Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = img,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                            if (post.images.size > 1) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-                                ) {
-                                    Text(
-                                        "${post.images.size} 张",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                    )
+                    val fullH = maxWidth / ratio
+                    val taken = with(LocalDensity.current) { shrinkPx.toDp() }
+                    val visH = (fullH - taken).coerceAtLeast(0.dp)
+
+                    if (visH > 0.dp) {
+                        Spacer(Modifier.height(12.dp))
+                        // 框在这条卡上先内缩（16dp 由列表视口统一给）、再按 20dp 圆角裁切；
+                        // 图片本身保持满高、按 eaten 往上平移，于是它是被「卷」上去的，
+                        // 框和图片同步收缩，观感一致，也不会留下空档
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.fillMaxWidth().height(visH),
+                        ) {
+                            Box(Modifier.fillMaxSize().clipToBounds()) {
+                                AsyncImage(
+                                    model = img,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(fullH)
+                                        .offset(y = -taken),
+                                    contentScale = ContentScale.Crop,
+                                )
+                                if (post.images.size > 1) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                                    ) {
+                                        Text(
+                                            "${post.images.size} 张",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
