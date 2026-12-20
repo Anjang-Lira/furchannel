@@ -127,9 +127,12 @@ fun NearbyScreen(
     var picked by remember { mutableStateOf<MapPoint?>(null) }
     var heat by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var groupPins by remember { mutableStateOf<List<MapPoint>>(emptyList()) }
-    var groupTried by remember { mutableStateOf(false) }
     var groupRows by remember {
         mutableStateOf<List<Triple<String, Int, String>>>(emptyList())
+    }
+    var groupKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+    var groupCityRows by remember {
+        mutableStateOf<List<Triple<String, String, Int>>>(emptyList())
     }
     var rawDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var rawMode by remember { mutableStateOf(false) }
@@ -245,19 +248,52 @@ fun NearbyScreen(
         loading = false
     }
 
-    // 群组点位：把带参数的各种 /groups 变体都试一遍，谁能给出坐标就用谁
-    LaunchedEffect(loggedIn, groupTried) {
-        if (!loggedIn || groupTried) return@LaunchedEffect
-        groupTried = true
+    // 群组点位：把带参数的各种 /groups 变体都试一遍；有坐标的直接用，只有城市的挂到兽聚城市锚点上
+    LaunchedEffect(loggedIn, list.size) {
+        if (!loggedIn) return@LaunchedEffect
         val found = LinkedHashMap<String, MapPoint>()
+        var cityGroups: List<Triple<String, String, Int>> = emptyList()
+        var keys: List<String> = emptyList()
+        val rows = ArrayList<Triple<String, Int, String>>()
         GROUP_VARIANTS.forEach { path ->
             val r = runCatching { api.liveProbe(path) }.getOrDefault(-1 to "")
+            val pts = if (r.first in 200..299) LiveMapList.groupPoints(r.second) else emptyList()
+            pts.forEach { p ->
+                found["${p.title}@${"%.3f".format(p.lat)},${"%.3f".format(p.lng)}"] = p
+            }
             if (r.first in 200..299) {
-                LiveMapList.groupPoints(r.second).forEach { p ->
-                    found["${p.title}@${"%.3f".format(p.lat)},${"%.3f".format(p.lng)}"] = p
-                }
+                if (cityGroups.isEmpty()) cityGroups = LiveMapList.groupCities(r.second)
+                if (keys.isEmpty()) keys = LiveMapList.groupKeys(r.second)
+            }
+            rows += Triple(
+                path, r.first,
+                when {
+                    r.first !in 200..299 -> r.second.take(60).ifBlank { "空响应" }
+                    pts.isNotEmpty() -> "有坐标 ${pts.size} 个"
+                    else -> "无坐标"
+                },
+            )
+        }
+        // 只有城市名的群组：用兽聚城市坐标当锚点
+        val anchorOf = HashMap<String, Pair<Double, Double>>()
+        list.forEach { g ->
+            val c = g.city.trim().removeSuffix("市")
+            if (c.isNotBlank()) anchorOf[c] = g.lat to g.lng
+        }
+        cityGroups.forEach { (name, city, members) ->
+            val key = city.removeSuffix("市")
+            val hit = anchorOf.entries.firstOrNull { key.contains(it.key) || it.key.contains(key) }
+            if (hit != null) {
+                found["G:$name"] = MapPoint(
+                    hit.value.first, hit.value.second, name,
+                    listOfNotNull("$members 人".takeIf { members > 0 }, city).joinToString(" · "),
+                    isGroup = true,
+                )
             }
         }
+        groupRows = rows
+        groupKeys = keys
+        groupCityRows = cityGroups
         groupPins = found.values.toList()
     }
 
@@ -1200,6 +1236,9 @@ private fun GroupsTab(
     api: FurApi,
     loggedIn: Boolean,
     onOpenProfile: (String) -> Unit,
+    probeRows: List<Triple<String, Int, String>>,
+    probeKeys: List<String>,
+    cityRows: List<Triple<String, String, Int>>,
 ) {
     val scope = rememberCoroutineScope()
     var groups by remember { mutableStateOf<List<LmGroup>?>(null) }
@@ -1266,6 +1305,70 @@ private fun GroupsTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+
+        item("probe") {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(Modifier.padding(Pad.card)) {
+                    Text("群组点位自动探测", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(Gap.xs))
+                    Text(
+                        if (probeRows.isEmpty()) "进这一页就会自动发，等一下。"
+                        else "七个 /groups 变体的返回，坐标列是解析出来的群组坐标数。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    probeRows.forEach { (path, code, note) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(path, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                Text(
+                                    note,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                if (code < 0) "失败" else "HTTP $code",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (code in 200..299) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    if (probeKeys.isNotEmpty()) {
+                        Spacer(Modifier.height(Gap.s))
+                        Text(
+                            "群组对象实际字段：",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Text(
+                            probeKeys.joinToString(" / "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (cityRows.isNotEmpty()) {
+                        Spacer(Modifier.height(Gap.s))
+                        Text("带城市字段的群组 ${cityRows.size} 个（已按兽聚城市锚点画到地图上）",
+                            style = MaterialTheme.typography.labelMedium)
+                        cityRows.take(8).forEach { (name, city, m) ->
+                            Text(
+                                "$name → $city" + if (m > 0) " · $m 人" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

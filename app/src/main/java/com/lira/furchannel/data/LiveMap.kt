@@ -213,6 +213,29 @@ object LiveMapList {
         }
     }
 
+    /** 群组自带的城市类字段（name, 城市串, 成员数）。有城市就能挂到城市锚点上画点。 */
+    fun groupCities(raw: String): List<Triple<String, String, Int>> {
+        val root = parseRoot(raw) ?: return emptyList()
+        val arr = (root["groups"] as? JsonArray) ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val name = (o["name"] as? JsonPrimitive)?.content?.ifBlank { null } ?: return@mapNotNull null
+            val city = listOf("location_city", "location_district", "location_text", "location_detail")
+                .mapNotNull { k -> (o[k] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } }
+                .firstOrNull() ?: return@mapNotNull null
+            val members = (o["member_count"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+            Triple(name, city, members)
+        }
+    }
+
+    /** 诊断用：returns groups[0] 的键名，确认接口到底下发哪些字段 */
+    fun groupKeys(raw: String): List<String> {
+        val root = parseRoot(raw) ?: return emptyList()
+        val arr = (root["groups"] as? JsonArray) ?: return emptyList()
+        val o = arr.firstOrNull() as? JsonObject ?: return emptyList()
+        return o.keys().toList()
+    }
+
     fun granularityLabel(v: String): String = when (v) {
         "city" -> "只共享城市"
         "district" -> "共享到区县"
