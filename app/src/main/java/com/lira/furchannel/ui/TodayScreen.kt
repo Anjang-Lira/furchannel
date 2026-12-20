@@ -19,6 +19,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -326,7 +328,22 @@ fun TodayScreen(
                     .padding(horizontal = Pad.screen)
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
             ) {
+                val listState = rememberLazyListState()
+                val pinPx = with(LocalDensity.current) { PinnedAuthorHeight.toPx() }
+                // 顶部正在被「吃掉」的那条：头像和 ID 钉住，图片在它下面滚
+                val pinned by remember(listState) {
+                    derivedStateOf {
+                        val info = listState.layoutInfo
+                        val vp = info.viewportStartOffset
+                        val top = info.visibleItemsInfo.firstOrNull { it.offset + it.size > vp + 1 }
+                        val post = top?.let { posts.getOrNull(it.index) }
+                        val eaten = if (top == null) 0f else (vp - top.offset).toFloat()
+                        if (post != null && post.images.isNotEmpty() && eaten >= pinPx) post else null
+                    }
+                }
+
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = Gap.s, bottom = Gap.xl),
                     verticalArrangement = Arrangement.spacedBy(Gap.m),
@@ -339,6 +356,60 @@ fun TodayScreen(
                         )
                     }
                 }
+
+                pinned?.let { p ->
+                    PinnedAuthorBar(post = p, onAuthor = { onOpenProfile(p.user) })
+                }
+            }
+        }
+    }
+}
+
+/** 钉住的作者条高度：与卡片里作者行等高，接上去看不出断档 */
+private val PinnedAuthorHeight = 60.dp
+
+/**
+ * 带图帖子滚到顶线时钉住的作者条。
+ * 位置固定的同时整条铺卡片底色，图片从它下面经过，切口被它挡住，
+ * 所以永远看不到一张被切掉半截的卡片。
+ */
+@Composable
+internal fun PinnedAuthorBar(
+    post: TodayPost,
+    onAuthor: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(PinnedAuthorHeight)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.clip(CircleShape).clickable(onClick = onAuthor)) {
+                Avatar(post.user.avatar, AvatarSize.row)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    post.user.displayName.ifBlank { "兽兽" },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(
+                        niceDate(post.date),
+                        "@${post.user.username}".takeIf { post.user.username.isNotBlank() },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }
