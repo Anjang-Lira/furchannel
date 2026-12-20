@@ -61,13 +61,45 @@ fun CloudScreen(
     var fromCache by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
 
+    /** 足迹条目里的头像服务端经常不给，用匿名可读的 /users/{username} 补，并记进本地映射 */
+    fun applyCachedAvatars(list: List<Footprint>): List<Footprint> {
+        val map = store.avatars()
+        if (map.isEmpty()) return list
+        return list.map { f ->
+            if (f.avatar.isNullOrBlank()) f.copy(avatar = map[f.username]) else f
+        }
+    }
+
+    suspend fun fillAvatars(list: List<Footprint>): List<Footprint> {
+        val missing = list.asSequence()
+            .filter { it.avatar.isNullOrBlank() && it.username.isNotBlank() }
+            .map { it.username }
+            .distinct()
+            .take(10)
+            .toList()
+        if (missing.isEmpty()) return list
+        val got = HashMap<String, String>()
+        missing.forEach { name ->
+            runCatching { api.user(name) }.getOrNull()
+                ?.avatar?.takeIf { it.isNotBlank() }
+                ?.let { url ->
+                    got[name] = url
+                    store.putAvatar(name, url)
+                }
+        }
+        if (got.isEmpty()) return list
+        return list.map { f ->
+            if (f.avatar.isNullOrBlank()) f.copy(avatar = got[f.username]) else f
+        }
+    }
+
     // 先把上一次同步的原文解析出来，界面立刻有东西看
     fun readCache() {
         store.load("footprints")?.let { (raw, at) ->
             parseRoot(raw)?.let { root ->
                 val (list, total) = Parser.footprints(root)
                 if (list.isNotEmpty()) {
-                    fps = list
+                    fps = applyCachedAvatars(list)
                     fpsTotal = total
                     syncedAt = at
                     fromCache = true
@@ -116,9 +148,10 @@ fun CloudScreen(
 
         step("footprints", "/api/user/footprints?page=1&limit=20") { root ->
             val (list, total) = Parser.footprints(root)
-            fps = list
+            fps = applyCachedAvatars(list)
             fpsTotal = total
         }
+        if (fps.isNotEmpty()) fps = fillAvatars(fps)
         step("stats", "/api/user/footprints/stats") { root ->
             stats = Parser.footprintStats(root)
         }
@@ -271,42 +304,69 @@ private fun FootprintTab(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StatCell("总足迹", (if (stats.total > 0) stats.total else total).toString(), Modifier.weight(1f))
-                    StatCell("今天", stats.today.toString(), Modifier.weight(1f))
-                    StatCell("最常访问", stats.most.firstOrNull()?.displayName ?: "—", Modifier.weight(1f))
-                }
-                if (stats.most.isNotEmpty()) {
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        itemsIndexed(stats.most.take(8)) { _, f ->
-                            Row(
-                                Modifier
-                                    .clip(MaterialTheme.shapes.small)
-                                    .clickable { onOpenProfile(f.asProfile()) },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Avatar(f.avatar, 32.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        f.displayName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        "访问 ${f.visitCount} 次",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Column {
+                            Text(
+                                (if (stats.total > 0) stats.total else total).toString(),
+                                style = MaterialTheme.typography.displaySmall,
+                            )
+                            Text(
+                                "总足迹",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(32.dp))
+                        Column {
+                            Text(
+                                stats.today.toString(),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "今天",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    if (stats.most.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "最常访问",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            itemsIndexed(stats.most.take(8)) { _, f ->
+                                Row(
+                                    Modifier
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable { onOpenProfile(f.asProfile()) },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Avatar(f.avatar, 32.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            f.displayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "访问 " + f.visitCount + " 次",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -369,25 +429,6 @@ private fun FootprintTab(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            value,
-            // 数字用大字，昵称（可能很长）压一档，别把三格挤成一行字
-            style = if (value.length > 6) MaterialTheme.typography.titleMedium
-            else MaterialTheme.typography.headlineSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

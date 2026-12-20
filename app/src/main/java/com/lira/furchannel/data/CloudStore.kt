@@ -1,6 +1,9 @@
 package com.lira.furchannel.data
 
 import android.content.Context
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
@@ -33,6 +36,29 @@ class CloudStore(ctx: Context) {
         val f = File(dir, "$key.at")
         if (f.isFile) f.readText().toLongOrNull() else null
     }.getOrNull()
+
+    /** 足迹条目里服务端常常不给头像，补拉回来的按 username 记一份，下次直接命中 */
+    fun putAvatar(username: String, url: String) {
+        if (username.isBlank() || url.isBlank()) return
+        runCatching {
+            val f = File(dir, "avatars.json")
+            val cur = if (f.isFile) {
+                Json.parseToJsonElement(f.readText()).jsonObject.toMutableMap()
+            } else {
+                mutableMapOf()
+            }
+            cur[username] = JsonPrimitive(url)
+            f.writeText(kotlinx.serialization.json.JsonObject(cur).toString())
+        }
+    }
+
+    fun avatars(): Map<String, String> = runCatching {
+        val f = File(dir, "avatars.json")
+        if (!f.isFile) return emptyMap()
+        Json.parseToJsonElement(f.readText()).jsonObject.mapNotNull { (k, v) ->
+            (v as? JsonPrimitive)?.content?.takeIf { it.startsWith("http") }?.let { k to it }
+        }.toMap()
+    }.getOrDefault(emptyMap())
 
     fun clear() {
         runCatching { dir.listFiles()?.forEach { it.delete() } }
