@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -234,7 +235,5 @@ private fun ArcScrollIndicator(state: ScalingLazyListState) {
             size = Size(radius * 2f, radius * 2f),
             style = Stroke(width = stroke, cap = StrokeCap.Round),
         )
-    }
-}
     }
 }
