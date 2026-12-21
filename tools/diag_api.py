@@ -84,6 +84,7 @@ def main():
     if not name:
         return
     print("TARGET", name)
+    site_probe(name, t)
 
     raw2 = curl([BASE + "/api/proxy/furtv/users/" + name] + hdr)
     d2 = json.loads(raw2)
@@ -127,6 +128,56 @@ def main():
         print("PIC", path, url[:110])
         print("  WITH_REFERER", status(url, "https://fursuit.tv/"))
         print("  BARE        ", status(url))
+
+
+def site_probe(name, t):
+    """开放平台代理不给头像，那就直接问站点本体。匿名能不能读、给不给头像，一次看清。"""
+    print("SITE_PROBE_START", name)
+    for host in ("https://api.fursuit.tv", "https://fursuit.tv"):
+        url = host + "/api/users/" + name
+        print("SITE", url)
+        out = curl([url, "-w", "\nSTATUS=%{http_code} %{content_type}", "-L", "--max-time", "30",
+                    "-A", "Mozilla/5.0 (Linux; Android 15; Pixel Watch 2) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+                    "-H", "Accept: application/json",
+                    "-H", "Referer: https://fursuit.tv/"])
+        code = out.rsplit("STATUS=", 1)[-1].strip() if "STATUS=" in out else "?"
+        print("  RESULT", code, "len", len(out))
+        body = out.split("\nSTATUS=")[0].strip()
+        if body.startswith("{"):
+            try:
+                d = json.loads(body)
+                u = d.get("user") or d.get("data") or {}
+                if isinstance(u, dict):
+                    print("  KEYS", sorted(u.keys())[:40])
+                    for k, v in u.items():
+                        if any(w in k.lower() for w in ("avatar", "head", "image", "img", "photo", "poster")):
+                            print("  PICFIELD", k, "=", json.dumps(v, ensure_ascii=False)[:200])
+            except Exception as e:
+                print("  PARSE_FAIL", e)
+        else:
+            print("  BODY", body[:160].replace("\n", " "))
+
+    # 顺带看看 feed 里的作者对象有没有头像（有的话列表页也能直接拿）
+    feed = curl([BASE + "/api/proxy/furtv/today/feed?limit=1", "-H", "X-Api-Key: " + t,
+                 "-A", UA, "-H", "Accept: application/json"])
+    try:
+        fd = json.loads(feed)
+        data = fd.get("data") or fd
+        posts = data.get("posts") or data.get("items") or data.get("feed") or []
+        if posts:
+            p0 = posts[0]
+            print("FEED_POST_KEYS", sorted(p0.keys())[:40])
+            usr = p0.get("user") or p0.get("author") or {}
+            if isinstance(usr, dict):
+                print("FEED_USER_KEYS", sorted(usr.keys()))
+                for k, v in usr.items():
+                    if any(w in k.lower() for w in ("avatar", "head", "image", "img", "photo")):
+                        print("FEED_PICFIELD", k, "=", json.dumps(v, ensure_ascii=False)[:200])
+        else:
+            print("FEED_SHAPE", sorted(fd.keys()) if isinstance(fd, dict) else type(fd).__name__)
+    except Exception as e:
+        print("FEED_FAIL", e, feed[:120])
 
 
 if __name__ == "__main__":
