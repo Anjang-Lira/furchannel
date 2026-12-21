@@ -98,6 +98,8 @@ fun WearHomePager(
     Box(
         Modifier
             .fillMaxSize()
+            // 鼠标按住左右拖 = 手指横滑翻页；滚轮横向仍走下面的逻辑
+            .mouseDragPagerPages(pagerState)
             // 鼠标横向滚轮 = 翻页；竖向滚轮留给页内列表，这里不抢
             .pointerInput(pagerState) {
                 awaitPointerEventScope {
@@ -176,6 +178,8 @@ fun WearScreen(
     Box(
         modifier
             .fillMaxSize()
+            // 桌面/手机预览：鼠标按住拖动 = 手指上滑下滑
+            .mouseDragScrollList(state)
             .rotaryScrollable(behavior, focusRequester)
             .focusRequester(focusRequester)
             .focusable()
