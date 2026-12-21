@@ -66,8 +66,12 @@ internal fun Modifier.mouseDragScrollList(state: ScalingLazyListState): Modifier
     }
 
 /**
- * 横向拖动 -> 翻页。拖的时候页面跟着走，松手吸附到最近一页，
- * 和手指横滑的观感一致（动画和弹簧仍由 Wear 的 flingBehavior 收尾）。
+ * 横向拖动 -> 翻页。
+ *
+ * 关键约束：**一次拖动最多只走一页**。
+ * 早先版本是「拖多少派发多少」，鼠标一划就是两三页宽的距离，于是落点全看手速 ——
+ * 用户体感就是「我就想滑一页，它自己跑到别处去了」。
+ * 现在拖动过程中位移封顶在一页以内，松手按方向定页，和官方手表一致。
  */
 internal fun Modifier.mouseDragPagerPages(pager: PagerState, scope: CoroutineScope): Modifier =
     pointerInput(pager) {
@@ -75,7 +79,12 @@ internal fun Modifier.mouseDragPagerPages(pager: PagerState, scope: CoroutineSco
         awaitPointerEventScope {
             var active = false
             var lastX = 0f
-            var travel = 0f
+            var accum = 0f
+            var startPage = 0
+
+            fun pageWidth(): Float =
+                pager.layoutInfo.viewportSize.width.toFloat().coerceAtLeast(1f)
+
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.type == PointerType.Mouse } ?: continue
@@ -83,27 +92,36 @@ internal fun Modifier.mouseDragPagerPages(pager: PagerState, scope: CoroutineSco
                     PointerEventType.Press -> {
                         active = true
                         lastX = change.position.x
-                        travel = 0f
+                        accum = 0f
+                        startPage = pager.currentPage
                     }
 
                     PointerEventType.Move -> if (active) {
                         val dx = change.position.x - lastX
                         lastX = change.position.x
-                        travel += abs(dx)
-                        if (travel > slop) {
+                        accum += dx
+                        if (abs(accum) > slop) {
                             change.consume()
-                            // 向左拖 = 看下一页，所以取反再派发
-                            runCatching { pager.dispatchRawDelta(-dx) }
+                            // 跟手，但最多只允许移动一页的 90%，不会拖出第二页
+                            if (abs(accum) <= pageWidth() * 0.9f) {
+                                runCatching { pager.dispatchRawDelta(-dx) }
+                            }
                         }
                     }
 
                     PointerEventType.Release, PointerEventType.Exit -> {
-                        if (active && travel > slop) {
-                            // 松手吸附到最近一页：动画收尾交给 pager 自己
-                            scope.launch { runCatching { pager.animateScrollToPage(pager.currentPage) } }
+                        if (active) {
+                            val threshold = pageWidth() * 0.18f
+                            if (abs(accum) > maxOf(threshold, slop)) {
+                                val dir = if (accum < 0f) 1 else -1
+                                val target = (startPage + dir).coerceIn(0, pager.pageCount - 1)
+                                scope.launch { runCatching { pager.animateScrollToPage(target) } }
+                            } else {
+                                scope.launch { runCatching { pager.animateScrollToPage(startPage) } }
+                            }
                         }
                         active = false
-                        travel = 0f
+                        accum = 0f
                     }
 
                     else -> {}

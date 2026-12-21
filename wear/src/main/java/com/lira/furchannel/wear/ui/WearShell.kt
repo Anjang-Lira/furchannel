@@ -102,6 +102,7 @@ fun WearHomePager(
             .mouseDragPagerPages(pagerState, scope)
             // 鼠标横向滚轮 = 翻页；竖向滚轮留给页内列表，这里不抢
             .pointerInput(pagerState) {
+                var lastFlip = 0L
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
@@ -111,7 +112,13 @@ fun WearHomePager(
                         val dy = change.scrollDelta.y
                         if (dx == 0f || abs(dx) <= abs(dy)) continue
                         change.consume()
-                        val target = (pagerState.currentPage + if (dx > 0f) 1 else -1).coerceIn(0, 3)
+                        // 滚轮一格会连发好几个事件，每个都翻页就变成「一滚跳三页」。
+                        // 一次翻页动画期间直接丢弃，再加 260ms 冷却兜住慢速连滚。
+                        val now = System.currentTimeMillis()
+                        if (pagerState.isScrollInProgress || now - lastFlip < 260L) continue
+                        lastFlip = now
+                        val target = (pagerState.currentPage + if (dx > 0f) 1 else -1)
+                            .coerceIn(0, pagerState.pageCount - 1)
                         scope.launch { pagerState.animateScrollToPage(target) }
                     }
                 }
