@@ -18,7 +18,10 @@ BASE = "https://open-global.vdsentnet.com"
 
 
 def curl(args):
-    return subprocess.run(["curl", "-s"] + args, capture_output=True, text=True).stdout
+    r = subprocess.run(["curl", "-sS"] + args, capture_output=True, text=True)
+    if r.returncode != 0:
+        print("CURL_ERR", r.returncode, (r.stderr or "").strip()[:200])
+    return r.stdout
 
 
 def status(url, referer=None):
@@ -39,9 +42,21 @@ def main():
         print("NO_CREDENTIALS")
         return
 
+    # 先确认这台机器能不能连到这个域名，连不上后面全是空
+    reach = subprocess.run(
+        ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code} %{remote_ip} %{time_total}",
+         "-L", "--max-time", "25",
+         "-A", "Mozilla/5.0 (Linux; Android 15) FurchannelWear/diag",
+         BASE + "/"], capture_output=True, text=True)
+    print("REACH", reach.returncode, (reach.stdout or "").strip(), (reach.stderr or "").strip()[:160])
+
     body = json.dumps({"appId": app_id, "clientSecret": secret})
     tok_raw = curl(["-X", "POST", BASE + "/api/auth/token",
-                    "-H", "Content-Type: application/json", "-d", body])
+                    "-w", "\nSTATUS=%{http_code}",
+                    "-H", "Content-Type: application/json",
+                    "-A", "Mozilla/5.0 (Linux; Android 15) FurchannelWear/diag",
+                    "-H", "Accept: application/json", "-d", body])
+    print("TOKEN_RAW", tok_raw[:400].replace("\n", " "))
     try:
         t = json.loads(tok_raw)
     except Exception:
