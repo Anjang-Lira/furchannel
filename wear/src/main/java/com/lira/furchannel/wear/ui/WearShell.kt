@@ -128,7 +128,6 @@ fun WearScreen(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
     val behavior = RotaryScrollableDefaults.snapBehavior(state)
     val view = LocalView.current
 
@@ -167,7 +166,8 @@ fun WearScreen(
                         change.consume()
                         // 滚轮一格的量级随平台不同：像素级的先除 64，格数级的直接用
                         val steps = if (abs(dy) > 4f) (dy / 64f).coerceIn(-4f, 4f) else dy.coerceIn(-4f, 4f)
-                        scope.launch { state.scrollBy(steps * 60f) }
+                        // dispatchRawDelta 是同步派发，比起协程 scrollBy 更跟手，也省一次调度
+                        state.dispatchRawDelta(steps * 60f)
                     }
                 }
             },
