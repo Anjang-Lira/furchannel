@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 爪印取自 Google Material Symbols「pets」(Rounded, FILL)，仅做等比缩放，
-     造型完全遵循官方字形，不自行改比例 -->
+<!-- 造型参照 Google「My Pixel Watch」Companion 应用最新图标：
+     蓝色渐变表带 + 深色表盘 + 淡紫/白圆头指针。
+     按 Material 3 Expressive 图标规范重绘为矢量（白圆底、同色相微渐变、圆润曲率） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -8,18 +9,32 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <path
-        android:pathData="M32.0,48.17 a5.5,5.5 0 1 0 11.0,0 a5.5,5.5 0 1 0 -11.0,0 z M41.9,39.37 a5.5,5.5 0 1 0 11.0,0 a5.5,5.5 0 1 0 -11.0,0 z M55.1,39.37 a5.5,5.5 0 1 0 11.0,0 a5.5,5.5 0 1 0 -11.0,0 z M65.0,48.17 a5.5,5.5 0 1 0 11.0,0 a5.5,5.5 0 1 0 -11.0,0 z M 65.748 59.962 c -1.914 -2.244 -3.52 -4.158 -5.456 -6.402 -1.012 -1.188 -2.31 -2.376 -3.85 -2.904 -0.242 -0.088 -0.484 -0.154 -0.726 -0.198 -0.55 -0.088 -1.144 -0.088 -1.716 -0.088 s -1.166 0.0 -1.738 0.11 c -0.242 0.044 -0.484 0.11 -0.726 0.198 -1.54 0.528 -2.816 1.716 -3.85 2.904 -1.914 2.244 -3.52 4.158 -5.456 6.402 -2.882 2.882 -6.424 6.072 -5.764 10.538 0.638 2.244 2.244 4.466 5.126 5.104 1.606 0.33 6.732 -0.968 12.188 -0.968 h 0.396 c 5.456 0.0 10.582 1.276 12.188 0.968 2.882 -0.638 4.488 -2.882 5.126 -5.104 0.682 -4.488 -2.86 -7.678 -5.742 -10.56 z">
+    <path android:pathData="M47,24 h14 a9,9 0 0 1 9,9 v4 a9,9 0 0 1 -9,9 h-14 a9,9 0 0 1 -9,-9 v-4 a9,9 0 0 1 9,-9 z M47,62 h14 a9,9 0 0 1 9,9 v4 a9,9 0 0 1 -9,9 h-14 a9,9 0 0 1 -9,-9 v-4 a9,9 0 0 1 9,-9 z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="33"
-                android:startY="34"
-                android:endX="75"
-                android:endY="74"
-                android:startColor="#8FB6FF"
-                android:centerColor="#4E86F7"
-                android:endColor="#2A5FDC" />
+            <gradient android:type="linear" android:startX="38" android:startY="24"
+                android:endX="70" android:endY="84"
+                android:startColor="#5E96FF" android:centerColor="#3C74F0" android:endColor="#2A5AD8" />
         </aapt:attr>
     </path>
+
+    <path android:pathData="M33.5,54 a20.5,20.5 0 1 0 41.0,0 a20.5,20.5 0 1 0 -41.0,0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="36" android:startY="36"
+                android:endX="72" android:endY="74"
+                android:startColor="#709FFF" android:endColor="#2C5CE0" />
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M37,54 a17,17 0 1 0 34,0 a17,17 0 1 0 -34,0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="50" android:centerY="48"
+                android:gradientRadius="22"
+                android:startColor="#3D2656" android:centerColor="#1A1024" android:endColor="#0A0710" />
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M54,54 L45.94,48.97"
+        android:strokeColor="#B39CFF" android:strokeWidth="4.6" android:strokeLineCap="round" />
+    <path android:pathData="M54,54 L63.33,46.45"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3.2" android:strokeLineCap="round" />
 </vector>
