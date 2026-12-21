@@ -69,7 +69,7 @@ fun WearBadge(me: Profile, onBack: (() -> Unit)? = null) {
             state = state,
             contentPadding = padding,
             autoCentering = null,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("我的名片", onBack) }
 
@@ -97,7 +97,7 @@ fun WearBadge(me: Profile, onBack: (() -> Unit)? = null) {
                 Box(
                     Modifier
                         .size(112.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(WearRadius.image))
                         .background(androidx.compose.ui.graphics.Color.White)
                         .padding(4.dp),
                     contentAlignment = Alignment.Center,

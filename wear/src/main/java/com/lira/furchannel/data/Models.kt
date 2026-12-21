@@ -19,6 +19,24 @@ fun JsonElement?.bool(): Boolean {
     return str()?.lowercase() in setOf("true", "1", "yes")
 }
 
+/**
+ * 图片字段：补全相对路径 + 过滤空值。
+ *
+ * 接口里头像/封面既可能是 `https://...`，也可能是 `/uploads/xx.png`，
+ * 甚至直接给个 `null` / `None` 字符串。相对路径直接丢给 Coil 会被当成非法 URL
+ * 静默失败 —— 表现就是「头像一直是空的渐变底」，所以统一在这里兜住。
+ */
+fun JsonElement?.media(): String? {
+    val v = str()?.trim().orEmpty()
+    if (v.isBlank()) return null
+    return when {
+        v.startsWith("http://") || v.startsWith("https://") -> v
+        v.startsWith("//") -> "https:" + v
+        v.startsWith("/") -> "https://fursuit.tv" + v
+        else -> "https://fursuit.tv/" + v
+    }
+}
+
 fun JsonElement?.obj(): JsonObject? = this as? JsonObject
 
 fun JsonElement?.arr(): List<JsonElement> = (this as? JsonArray)?.toList() ?: emptyList()
@@ -213,7 +231,7 @@ object Parser {
                     username = e["username"].str().orEmpty(),
                     name = e["display_name"].str() ?: e["nickname"].str()
                         ?: e["username"].str().orEmpty(),
-                    avatar = e["avatar_url"].str() ?: e["avatar"].str(),
+                    avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
                 )
             }.filter { it.username.isNotBlank() },
             topics = d["topics"].arr().mapNotNull { it.obj() }.map { e ->
@@ -253,10 +271,10 @@ object Parser {
             id = e["id"].str() ?: "",
             username = e["username"].str() ?: "",
             nickname = e["nickname"].str() ?: "",
-            avatar = e["avatar_url"].str(),
-            banner = e["page_banner"].str()
-                ?: e["showcase_landscape"].str()
-                ?: e["showcase_portrait"].str(),
+            avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
+            banner = e["page_banner"].media()
+                ?: e["showcase_landscape"].media()
+                ?: e["showcase_portrait"].media(),
             species = e["fursuit_species"].str(),
             maker = e["fursuit_maker"].str(),
             birthday = e["fursuit_birthday"].str(),
@@ -381,7 +399,7 @@ object Parser {
                 id = e["id"].str().orEmpty(),
                 username = un,
                 name = e["nickname"].str() ?: e["display_name"].str() ?: un,
-                avatar = e["avatar_url"].str(),
+                avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
             )
         }
         val linkGathering = links?.get("gathering").obj()?.let { e ->
@@ -475,7 +493,7 @@ object Parser {
                         ?: u["id"].str().orEmpty(),
                     username = un,
                     nickname = e["nickname"].str() ?: u["nickname"].str().orEmpty(),
-                    avatar = e["avatar_url"].str() ?: e["avatar"].str() ?: u["avatar_url"].str(),
+                    avatar = (e["avatar_url"] ?: e["avatar"] ?: u["avatar_url"] ?: e["head_url"]).media(),
                     day = day,
                     visitedAt = visited,
                     visitCount = e["visit_count"].int().takeIf { it > 0 }
@@ -507,7 +525,7 @@ object Parser {
                 userId = e["userId"].str() ?: e["user_id"].str().orEmpty(),
                 username = un,
                 nickname = e["nickname"].str().orEmpty(),
-                avatar = e["avatar_url"].str() ?: e["avatar"].str(),
+                avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
                 visitCount = e["visitCount"].int().takeIf { it > 0 } ?: e["visit_count"].int(),
             )
         }
@@ -529,7 +547,7 @@ object Parser {
                 userId = u["id"].str() ?: e["card_user_id"].str().orEmpty(),
                 username = un,
                 nickname = u["nickname"].str().orEmpty(),
-                avatar = u["avatar_url"].str() ?: u["avatar"].str(),
+                avatar = (u["avatar_url"] ?: u["avatar"] ?: u["head_url"]).media(),
                 notes = e["notes"].str().orEmpty(),
                 group = e["card_group"].str() ?: e["group"].str().orEmpty(),
             )
@@ -616,7 +634,7 @@ object Parser {
                 id = e["id"].str().orEmpty(),
                 username = un,
                 name = e["nickname"].str() ?: e["display_name"].str() ?: un,
-                avatar = e["avatar_url"].str(),
+                avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
             )
         }
         val linkGathering = links?.get("gathering").obj()?.let { e ->

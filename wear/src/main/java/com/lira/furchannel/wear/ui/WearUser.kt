@@ -78,14 +78,14 @@ fun WearUser(
             state = state,
             contentPadding = padding,
             autoCentering = null,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop(p.displayName.ifBlank { "主页" }, onBack) }
 
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(WearSize.cardCorner),
+                    shape = RoundedCornerShape(WearRadius.card),
                     contentPadding = PaddingValues(12.dp),
                 ) {
                     Column {

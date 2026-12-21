@@ -39,7 +39,7 @@ fun WearDetail(post: TodayPost, onBack: () -> Unit) {
             state = listState,
             contentPadding = padding,
             autoCentering = null,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item {
                 post.images.firstOrNull()?.takeIf { it.isNotBlank() }?.let { img ->
@@ -113,7 +113,7 @@ fun WearDetail(post: TodayPost, onBack: () -> Unit) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(WearRadius.pill))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable(onClick = onBack)
                         .padding(horizontal = 12.dp, vertical = 10.dp),

@@ -74,7 +74,7 @@ fun WearToday(
                     state = listState,
                     contentPadding = padding,
             autoCentering = null,
-                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+                    verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
                 ) {
                 item { WearPageTitle("今天") }
                     if (offline) {
@@ -98,7 +98,7 @@ private fun OfflineNote() {
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(WearRadius.pill))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
@@ -116,7 +116,7 @@ fun TextAction(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(WearRadius.pill))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),

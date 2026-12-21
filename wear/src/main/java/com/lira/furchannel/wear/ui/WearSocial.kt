@@ -73,7 +73,7 @@ fun WearSocial(
             state = state,
             contentPadding = padding,
             autoCentering = null,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop(if (unread > 0) "社交 · $unread" else "社交", onBack) }
 

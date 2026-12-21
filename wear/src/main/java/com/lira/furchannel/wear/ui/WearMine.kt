@@ -69,7 +69,7 @@ fun WearMine(
             state = state,
             contentPadding = padding,
             autoCentering = null,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
                 item { WearPageTitle("我的") }
             crash?.let { c ->

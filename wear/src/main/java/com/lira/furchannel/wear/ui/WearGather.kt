@@ -98,7 +98,7 @@ fun WearGather(vdp: Vdp) {
                     state = state,
                     contentPadding = padding,
             autoCentering = null,
-                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+                    verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
                 ) {
                     item {
                         Text(
@@ -149,9 +149,9 @@ private fun GatheringSheet(g: Gathering, onClose: () -> Unit) {
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 22.dp),
+            contentPadding = WearInsets,
             autoCentering = null,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("聚会", onClose) }
             item { RowCard(g.title, g.type, trailing = "${g.participants} 人") }

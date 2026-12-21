@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import coil.compose.AsyncImage
@@ -127,7 +128,14 @@ fun WatchFrame(content: @Composable () -> Unit) {
     }
 }
 
-/** 头像：渐变兜底，图来了盖上去。像素尺寸按 2x 屏取，别拿原图 */
+/**
+ * 头像。
+ *
+ * 两个坑一起填：
+ * 1. 接口给的常常是 `/uploads/xx.png` 这种相对路径，直接丢给 Coil 会当非法 URL 静默失败 ——
+ *    这里统一补成站点绝对地址（Parser 里也补了一层，这里是双保险）
+ * 2. 站点按 UA 和 Referer 分流，缺了会被 CDN 挡成 403，图就一直是空的渐变底
+ */
 @Composable
 fun WearAvatar(url: String?, size: Dp) {
     val ctx = LocalContext.current
@@ -144,11 +152,61 @@ fun WearAvatar(url: String?, size: Dp) {
                 ),
             ),
     ) {
-        if (!url.isNullOrBlank()) {
+        val abs = absoluteMediaUrl(url)
+        if (abs != null) {
             AsyncImage(
                 model = ImageRequest.Builder(ctx)
-                    .data(url)
-                    .size((size.value * 2).toInt().coerceAtLeast(48))
+                    .data(abs)
+                    .size((size.value * 3).toInt().coerceAtLeast(72))
+                    .httpHeaders(mediaHeaders)
+                    .crossfade(false)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/** 站点会看 UA / Referer，裸请求头会被当成爬虫挡掉 */
+private val mediaHeaders = mapOf(
+    "User-Agent" to "Mozilla/5.0 (Linux; Android 15; Pixel Watch 2) FurchannelWear/0.4.8",
+    "Referer" to "https://fursuit.tv/",
+)
+
+/** 相对路径补成站点绝对地址；空值和 `None` 一律当没有 */
+internal fun absoluteMediaUrl(raw: String?): String? {
+    val v = raw?.trim().orEmpty()
+    if (v.isBlank() || v == "null" || v == "None") return null
+    return when {
+        v.startsWith("http://") || v.startsWith("https://") -> v
+        v.startsWith("//") -> "https:" + v
+        v.startsWith("/") -> "https://fursuit.tv" + v
+        else -> "https://fursuit.tv/" + v
+    }
+}
+
+/**
+ * 内容图：固定高度 + Crop，请求 360px。
+ * 表屏最宽 408px，拿原图解码再缩要多占一倍以上内存 —— 手表掉帧多半来自这里。
+ */
+@Composable
+fun WearImage(url: String, height: Dp, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    Box(
+        modifier
+            .height(height)
+            .clip(RoundedCornerShape(WearRadius.image))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        val abs = absoluteMediaUrl(url)
+        if (abs != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(ctx)
+                    .data(abs)
+                    .size(360)
+                    .httpHeaders(mediaHeaders)
                     .crossfade(false)
                     .build(),
                 contentDescription = null,
@@ -160,77 +218,71 @@ fun WearAvatar(url: String?, size: Dp) {
 }
 
 /**
- * 内容图：固定高度 + Crop，请求 320px。
- * 表屏最宽 408px，拿原图解码再缩要多占一倍以上内存 —— 手表掉帧多半来自这里。
+ * 统一的一行容器。
+ *
+ * 不再用 Card：Wear M3 的 Card 自带一层内边距和 elevation，和页面自己写的 padding
+ * 叠在一起，卡片里的字就永远对不齐列表标题。这里一层面 + 一套 padding，全站一个节拍。
  */
 @Composable
-fun WearImage(url: String, height: Dp, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    Box(
-        modifier
-            .height(height)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-        AsyncImage(
-            model = ImageRequest.Builder(ctx)
-                .data(url)
-                .size(320)
-                .crossfade(false)
-                .build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+fun WearTile(
+    onClick: (() -> Unit)? = null,
+    minHeight: Dp = WearTouchMin,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(WearRadius.card)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = WearSpace.l, vertical = WearSpace.m),
+        content = content,
+    )
 }
 
 /** 帖卡：今天和探索共用一份，改一处两页一起变 */
 @Composable
 fun WearPostCard(post: TodayPost, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WearAvatar(post.user.avatar, WearSize.avatar)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    post.user.displayName.ifBlank { "兽兽" },
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            val img = post.images.firstOrNull()
-            if (!img.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                WearImage(img, WearSize.feedImage, Modifier.fillMaxWidth())
-            }
-
-            if (post.text.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    post.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
+    WearTile(onClick = onClick, minHeight = 0.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WearAvatar(post.user.avatar, 28.dp)
+            Spacer(Modifier.width(WearSpace.m))
             Text(
-                listOfNotNull(
-                    "${post.likes} 击爪".takeIf { post.likes > 0 },
-                    "${post.views} 浏览".takeIf { post.views > 0 },
-                ).joinToString("   ").ifBlank { "点开看全文" },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                post.user.displayName.ifBlank { "兽兽" },
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
+
+        val img = post.images.firstOrNull()
+        if (!img.isNullOrBlank()) {
+            Spacer(Modifier.height(WearSpace.m))
+            WearImage(img, WearSize.feedImage, Modifier.fillMaxWidth())
+        }
+
+        if (post.text.isNotBlank()) {
+            Spacer(Modifier.height(WearSpace.m))
+            Text(
+                post.text,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(Modifier.height(WearSpace.s))
+        Text(
+            listOfNotNull(
+                "${post.likes} 击爪".takeIf { post.likes > 0 },
+                "${post.views} 浏览".takeIf { post.views > 0 },
+            ).joinToString("   ").ifBlank { "点开看全文" },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -240,7 +292,7 @@ fun WearHint(text: String, onClick: (() -> Unit)? = null) {
     Box(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = WearSize.side + 8.dp),
+            .padding(horizontal = WearSize.side + WearSpace.m),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -256,36 +308,39 @@ fun WearHint(text: String, onClick: (() -> Unit)? = null) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .padding(top = WearSpace.m)
+                        .clip(RoundedCornerShape(WearRadius.pill))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable(onClick = onClick)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = WearSpace.xl, vertical = WearSpace.m),
                 )
             }
         }
     }
 }
 
-/** 一级页标题：翻页之后靠它认页，样式贴官方 ListHeader 的字号 */
+/**
+ * 一级页标题：左对齐基准取卡片内文字的起点（卡片左右内边距 12dp），
+ * 这样标题和它下面每一行的首字在同一条竖线上。
+ */
 @Composable
 fun WearPageTitle(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+        modifier = Modifier.padding(start = WearSpace.l, top = WearSpace.xs),
     )
 }
 
-/** 分组小标题：手表上一层 24dp 的卡片太占地方，标题就是标题，不加底 */
+/** 分组小标题：跟标题同一条竖线，靠字号和颜色分层，不加底 */
 @Composable
 fun SectionLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+        modifier = Modifier.padding(start = WearSpace.l, top = WearSpace.m),
     )
 }
 
@@ -297,37 +352,34 @@ fun RowCard(
     trailing: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    Card(
-        onClick = { onClick?.invoke() },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    WearTile(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!trailing.isNullOrBlank()) {
+                Spacer(Modifier.width(WearSpace.s))
                 Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!trailing.isNullOrBlank()) {
-                    Text(
-                        trailing,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (!sub.isNullOrBlank()) {
-                Text(
-                    sub,
-                    style = MaterialTheme.typography.bodySmall,
+                    trailing,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+                    maxLines = 1,
                 )
             }
+        }
+        if (!sub.isNullOrBlank()) {
+            Text(
+                sub,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
@@ -338,16 +390,18 @@ fun PageTop(title: String, onBack: (() -> Unit)? = null) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(start = WearSpace.l, top = WearSpace.xs, bottom = WearSpace.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(14.dp))
+                    .heightIn(min = 30.dp)
+                    .clip(RoundedCornerShape(WearRadius.pill))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable(onClick = onBack)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = WearSpace.l, vertical = WearSpace.s),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "返回",
@@ -355,7 +409,7 @@ fun PageTop(title: String, onBack: (() -> Unit)? = null) {
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(WearSpace.m))
         }
         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
@@ -364,13 +418,10 @@ fun PageTop(title: String, onBack: (() -> Unit)? = null) {
 /** 用户行：头像 + 名字 + 一行元信息。列表里重复出现二十次的组件 */
 @Composable
 fun WearUserRow(p: com.lira.furchannel.data.Profile, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    WearTile(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WearAvatar(p.avatar, 28.dp)
-            Spacer(Modifier.width(8.dp))
+            WearAvatar(p.avatar, 30.dp)
+            Spacer(Modifier.width(WearSpace.l))
             Column(Modifier.weight(1f)) {
                 Text(
                     p.displayName.ifBlank { "兽兽" },

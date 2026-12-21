@@ -31,7 +31,7 @@ fun WearFavs(
             state = state,
             contentPadding = padding,
             autoCentering = null,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("收藏 ${list.size}", onBack) }
             if (list.isEmpty()) {
