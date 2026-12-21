@@ -27,6 +27,7 @@ import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
+import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material3.AnimatedPage
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.HorizontalPagerScaffold
@@ -156,6 +157,12 @@ fun WearScreen(
 
     ScreenScaffold(
         scrollState = state,
+        // 页内不再画时间：全球 TimeText 已经由外层 AppScaffold 锚定，
+        // 两套叠在一起就是顶上那一大片空地 + 两条时钟
+        timeText = {},
+        // M3 的 ScrollIndicator 是直条，切到圆盘上像根尺子；
+        // M2 的 PositionIndicator 才是沿表盘右弧弯的那根
+        scrollIndicator = { PositionIndicator(scalingLazyListState = state) },
         modifier = modifier
             .fillMaxSize()
             .rotaryScrollable(behavior, focusRequester)

@@ -29,8 +29,8 @@ android {
         // Pixel Watch 2 出厂是 Wear OS 4（API 33），下限放到 30 兼容更多表
         minSdk = 30
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.4.3-wear"
+        versionCode = 8
+        versionName = "0.4.4-wear"
 
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
         val vdpSecret = System.getenv("VDP_APP_SECRET") ?: ""
@@ -100,6 +100,9 @@ dependencies {
     // Wear OS 原生 MD3：AppScaffold / PagerScaffold / ScreenScaffold / TimeText / ScrollIndicator
     // 这一套是官方文档给的骨架层级，自己手搓导航条怎么都不像系统应用
     implementation("androidx.wear.compose:compose-material3:1.7.2")
+    // 弧形滚动条只在 M2 包里（M3 1.7.2 的 ScrollIndicator 是直条，贴不了圆）。
+    // 只取 PositionIndicator 这一个组件，主题仍然走 M3。
+    implementation("androidx.wear.compose:compose-material:1.6.2")
     implementation("androidx.wear.compose:compose-foundation:1.7.2")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
