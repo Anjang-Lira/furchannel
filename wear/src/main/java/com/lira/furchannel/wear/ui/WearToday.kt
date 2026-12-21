@@ -73,7 +73,7 @@ fun WearToday(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
                     contentPadding = padding,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
                 ) {
                 item { WearPageTitle("今天") }
                     if (offline) {

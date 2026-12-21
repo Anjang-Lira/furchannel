@@ -52,7 +52,7 @@ fun WearRandom(api: FurApi, onBack: () -> Unit, onOpenPost: (TodayPost) -> Unit)
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item { PageTop("随机", onBack) }
             item {

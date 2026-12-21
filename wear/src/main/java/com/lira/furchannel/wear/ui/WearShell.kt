@@ -1,18 +1,34 @@
 package com.lira.furchannel.wear.ui
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
+import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
+import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.AnimatedPage
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.PagerScaffoldDefaults
 import androidx.wear.compose.material3.ScreenScaffold
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * 手表骨架。这一层全部走 Wear Compose Material 3 官方组件，不再自绘：
@@ -24,9 +40,10 @@ import androidx.wear.compose.material3.ScreenScaffold
  *       └ ScreenScaffold     每页自己的滚动指示条 + 圆形安全边 contentPadding
  *         └ 页面内容
  *
- * 为什么要这么套：圆表盘上内容的上下是被弧线切掉的，官方用 ScreenScaffold 的
- * contentPadding 把这个安全区算好了，再让列表项在滚动到弧线处自动缩小。
- * 自己拍一个 PaddingValues 永远会顶到边。
+ * 输入也统一在这一层兜住，页面本身不用管：
+ * - 旋转表冠：RotaryScrollableDefaults.snapBehavior，带系统分段震动
+ * - 鼠标滚轮：桌面 / 大屏测试时竖向滚列表、横向翻页
+ * - 落点震动：列表中心项跨过一格 tick 一次，跟系统应用手感一致
  */
 
 /** 全局根容器：只允许一个，TimeText 由它锚定 */
@@ -48,8 +65,9 @@ fun WearHomePager(
     page: @Composable (Int) -> Unit,
 ) {
     val pagerState = rememberPagerState(initialPage = current, pageCount = { 4 })
+    val scope = rememberCoroutineScope()
 
-    // 外部（比如「我的」里的入口回来）要求跳到某页
+    // 外部（比如从「我的」里退回来）要求跳到某页
     LaunchedEffect(current) {
         if (pagerState.currentPage != current) pagerState.animateScrollToPage(current)
     }
@@ -58,14 +76,35 @@ fun WearHomePager(
         if (pagerState.currentPage != current) onSettle(pagerState.currentPage)
     }
 
-    HorizontalPagerScaffold(pagerState = pagerState) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
-        ) { index ->
-            AnimatedPage(pageIndex = index, pagerState = pagerState) {
-                page(index)
+    Box(
+        Modifier
+            .fillMaxSize()
+            // 鼠标横向滚轮 = 翻页；竖向滚轮留给页内列表，这里不抢
+            .pointerInput(pagerState) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type != PointerEventType.Scroll) continue
+                        val change = event.changes.firstOrNull() ?: continue
+                        val dx = change.scrollDelta.x
+                        val dy = change.scrollDelta.y
+                        if (dx == 0f || abs(dx) <= abs(dy)) continue
+                        change.consume()
+                        val target = (pagerState.currentPage + if (dx > 0f) 1 else -1).coerceIn(0, 3)
+                        scope.launch { pagerState.animateScrollToPage(target) }
+                    }
+                }
+            },
+    ) {
+        HorizontalPagerScaffold(pagerState = pagerState) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
+            ) { index ->
+                AnimatedPage(pageIndex = index, pagerState = pagerState) {
+                    page(index)
+                }
             }
         }
     }
@@ -76,6 +115,11 @@ fun WearHomePager(
  *
  * 传进来的 state 得喂给页面自己的列表，ScreenScaffold 才能画出右侧的滚动指示条，
  * 并把圆形安全边的 contentPadding 交回来。
+ *
+ * 另外三件事在这里一次做完，页面里不用重复写：
+ * 1. 表冠：拿到焦点后 rotaryScrollable 把转动直接喂给列表，snapBehavior 自带分段震动
+ * 2. 滚轮：桌面测试时竖向滚动列表
+ * 3. 落点震动：列表中心项换一格 tick 一次
  */
 @Composable
 fun WearScreen(
@@ -83,9 +127,50 @@ fun WearScreen(
     modifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val focusRequester = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    val behavior = RotaryScrollableDefaults.snapBehavior(state)
+    val view = LocalView.current
+
+    // 进页面就把焦点收过来，否则表冠转的是别处
+    LaunchedEffect(state) {
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    // 跨项震动：中心项变了就 tick，手指 / 滚轮 / 表冠三种输入都能吃到
+    val lastCentered = remember(state) { mutableIntStateOf(Int.MIN_VALUE) }
+    LaunchedEffect(state) {
+        snapshotFlow { state.centerItemIndex }.collect { idx ->
+            val prev = lastCentered.intValue
+            if (prev != Int.MIN_VALUE && idx != prev) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+            lastCentered.intValue = idx
+        }
+    }
+
     ScreenScaffold(
         scrollState = state,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .rotaryScrollable(behavior, focusRequester)
+            .focusRequester(focusRequester)
+            .focusable()
+            .pointerInput(state) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type != PointerEventType.Scroll) continue
+                        val change = event.changes.firstOrNull() ?: continue
+                        val dy = change.scrollDelta.y
+                        if (dy == 0f) continue
+                        change.consume()
+                        // 滚轮一格的量级随平台不同：像素级的先除 64，格数级的直接用
+                        val steps = if (abs(dy) > 4f) (dy / 64f).coerceIn(-4f, 4f) else dy.coerceIn(-4f, 4f)
+                        scope.launch { state.scrollBy(steps * 60f) }
+                    }
+                }
+            },
     ) { inner ->
         content(inner)
     }

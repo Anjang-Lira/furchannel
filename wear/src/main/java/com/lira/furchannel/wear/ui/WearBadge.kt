@@ -68,7 +68,7 @@ fun WearBadge(me: Profile, onBack: (() -> Unit)? = null) {
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item { PageTop("我的名片", onBack) }
 

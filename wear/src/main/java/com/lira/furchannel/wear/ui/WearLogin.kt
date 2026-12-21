@@ -28,7 +28,7 @@ fun WearLogin(onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item { PageTop("登录", onBack) }
             item {

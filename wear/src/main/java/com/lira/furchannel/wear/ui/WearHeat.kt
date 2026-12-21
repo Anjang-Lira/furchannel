@@ -80,7 +80,7 @@ fun WearHeat(api: FurApi, username: String?, onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item { PageTop("发帖节奏", onBack) }
 

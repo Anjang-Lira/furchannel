@@ -38,7 +38,7 @@ fun WearDetail(post: TodayPost, onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item {
                 post.images.firstOrNull()?.takeIf { it.isNotBlank() }?.let { img ->

@@ -62,7 +62,7 @@ fun WearMine(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
                 item { WearPageTitle("我的") }
             if (loggedIn && me != null) {

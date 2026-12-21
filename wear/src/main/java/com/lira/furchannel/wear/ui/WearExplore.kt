@@ -59,7 +59,7 @@ fun WearExplore(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
                 item { WearPageTitle("探索") }
             item { RowCard("搜人", "按昵称或 ID 找兽兽", onClick = onOpenSearch) }
