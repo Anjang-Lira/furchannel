@@ -41,7 +41,6 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.PagerScaffoldDefaults
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.TimeText
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -167,17 +166,12 @@ fun WearScreen(
         }
     }
 
-    ScreenScaffold(
-        scrollState = state,
-        // 页内不画时间：全局那一个已经由 AppScaffold 钉在顶部
-        timeText = {},
-        // 官方 M3 1.7.2 只有直条 ScrollIndicator，M2 的 PositionIndicator 拉进来会被
-        // 这套 M3 脚手架压回直条（实测），所以按官方视觉自己沿圆轨画弧
-        scrollIndicator = { ArcScrollIndicator(state) },
-        // ScreenScaffold 默认的 contentPadding 是按「TimeText + 边缘按钮」留的，
-        // 在 pager 里被页码点再占一次，就成了上下各一大片空地。这里显式给死。
-        contentPadding = PaddingValues(start = 8.dp, top = 24.dp, end = 8.dp, bottom = 10.dp),
-        modifier = modifier
+    // 这一层不再用 ScreenScaffold。
+    // 它的 contentPadding 是按「TimeText + 边缘按钮」一起算的，在 pager 里页码点又占一次，
+    // 结果就是每页上下各一大片空地、首屏内容被推到看不见得自己滑一下才出来。
+    // 安全区改成写死的四边，页面拿到就能直接用。
+    Box(
+        modifier
             .fillMaxSize()
             .rotaryScrollable(behavior, focusRequester)
             .focusRequester(focusRequester)
@@ -193,16 +187,25 @@ fun WearScreen(
                         change.consume()
                         // 滚轮一格的量级随平台不同：像素级的先除 64，格数级的直接用
                         val steps = if (abs(dy) > 4f) (dy / 64f).coerceIn(-4f, 4f) else dy.coerceIn(-4f, 4f)
-                        // dispatchRawDelta 在列表正被系统滚动/回弹时可能拒绝这次派发，
-                        // 桌面滚轮连滚十几格就会撞上，包住免得整个页面崩掉
+                        // dispatchRawDelta 在列表正被回弹时可能拒绝派发，包住免得整页崩
                         runCatching { state.dispatchRawDelta(steps * 60f) }
                     }
                 }
             },
-    ) { inner ->
-        content(inner)
+    ) {
+        content(WearInsets)
+        // 画在最上层：不吃点击，只在自己那圈轨道上描一段弧
+        ArcScrollIndicator(state)
     }
 }
+
+/**
+ * 页面内容的安全区。
+ *
+ * 顶部 26dp 是给顶部那条时间留的位，再小第一张卡就会钻到圆的上弧被裁掉；
+ * 底部 16dp 只留最后一张卡露出圆角，不再给已经存在的页码点重复让位。
+ */
+val WearInsets: PaddingValues = PaddingValues(start = 10.dp, top = 26.dp, end = 10.dp, bottom = 16.dp)
 
 /**
  * 圆盘右弧上的滚动指示器。

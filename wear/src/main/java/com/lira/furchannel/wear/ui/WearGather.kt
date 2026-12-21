@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.itemsIndexed
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
@@ -83,7 +83,14 @@ fun WearGather(vdp: Vdp) {
     when {
         loading && list.isEmpty() -> WearHint("正在取聚会…")
         error != null && list.isEmpty() -> WearHint(error ?: "加载失败") { months = months.toList() }
+        // 详情和列表互斥：叠在一起就是两个滚动容器同屏抢状态，滑一下就炸
+        detail != null -> GatheringSheet(detail!!) { detail = null }
         else -> {
+            // 三个月窗口会拿到重复场次（同一条聚会可能同时落在相邻两窗），
+            // 拿 id 当 key 会撞成重复 key，滑动组合新项时直接抛异常 —— 先按 id 去重
+            val rows = remember(list) {
+                list.distinctBy { it.id.ifBlank { it.title + "|" + it.eventDate } }
+            }
             val state = rememberScalingLazyListState(0, 0)
             WearScreen(state = state) { padding ->
                 ScalingLazyColumn(
@@ -103,7 +110,7 @@ fun WearGather(vdp: Vdp) {
                     if (list.isEmpty()) {
                         item { RowCard("这三个月没有场次", "找到的聚会会显示在这里") }
                     }
-                    items(list, key = { it.id }) { g ->
+                    itemsIndexed(rows) { _, g ->
                         RowCard(
                             title = g.title,
                             sub = listOfNotNull(
@@ -123,9 +130,6 @@ fun WearGather(vdp: Vdp) {
                     }
                 }
 
-                detail?.let { g ->
-                    GatheringSheet(g) { detail = null }
-                }
             }
         }
     }

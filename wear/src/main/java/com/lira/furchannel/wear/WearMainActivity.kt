@@ -250,7 +250,13 @@ class WearMainActivity : ComponentActivity() {
                                 },
                             )
 
-                            is Over.Login -> WearLogin(onBack = pop, onLoggedIn = { loggedIn = true })
+                            is Over.Login -> WearLogin(
+                                        onBack = pop,
+                                        onLoggedIn = {
+                                            loggedIn = true
+                                            pop()
+                                        },
+                                    )
 
                             else -> WearCompose(onBack = pop)
                         }

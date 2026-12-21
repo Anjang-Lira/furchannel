@@ -1,5 +1,7 @@
 package com.lira.furchannel.wear.ui
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +57,19 @@ fun WearLogin(onBack: () -> Unit, onLoggedIn: () -> Unit = {}) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var who by remember { mutableStateOf<String?>(null) }
+
+    // 手表上没有长按粘贴这回事，令牌只能靠一个按钮从系统剪贴板拽进来
+    val paste: () -> Unit = {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val t = cm?.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim().orEmpty()
+        if (t.isNotBlank()) {
+            input = t
+            error = null
+        } else {
+            error = "剪贴板里没有文本"
+        }
+    }
 
     val submit: () -> Unit = {
         val t = input.trim()
@@ -123,10 +138,20 @@ fun WearLogin(onBack: () -> Unit, onLoggedIn: () -> Unit = {}) {
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
+                            keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Done,
                         ),
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            item {
+                Card(onClick = paste, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "从剪贴板粘贴",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.secondary,
                     )
                 }
             }
