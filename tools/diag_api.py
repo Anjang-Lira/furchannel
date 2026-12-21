@@ -67,8 +67,10 @@ def main():
         if code == "200":
             break
         time.sleep(3)
+    # 令牌响应尾部被我们加了 STATUS= 行，剥掉再解析
+    tok_body = tok_raw.split("\nSTATUS=")[0].strip()
     try:
-        t = json.loads(tok_raw)
+        t = json.loads(tok_body)
     except Exception:
         print("TOKEN_JSON_FAIL", tok_raw[:200])
         return
