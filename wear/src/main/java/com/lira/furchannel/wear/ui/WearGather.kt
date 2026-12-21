@@ -139,12 +139,13 @@ private fun GatheringSheet(g: Gathering, onClose: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        // 这里不再套一层 WearScreen：详情是盖在聚会列表上的，外面已经有一个
+        // ScreenScaffold 在管安全区和滚动指示器，两层脚手架叠在一起会在滑动时打架
         val state = rememberScalingLazyListState(0, 0)
-        WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
-            contentPadding = padding,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 22.dp),
             autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
@@ -168,7 +169,6 @@ private fun GatheringSheet(g: Gathering, onClose: () -> Unit) {
                     item { RowCard(name) }
                 }
             }
-        }
         }
     }
 }

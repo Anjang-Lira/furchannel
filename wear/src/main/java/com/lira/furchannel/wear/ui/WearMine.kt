@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
@@ -24,6 +25,7 @@ import androidx.wear.compose.material3.Text
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.wear.BuildConfig
+import com.lira.furchannel.wear.CrashLog
 
 /**
  * 我的：跟手机版一样是所有二级入口的集合。
@@ -56,6 +58,10 @@ fun WearMine(
         }
     }
 
+    // 上次进程死掉留下的那一行：有就在最上面顶着，点一下清掉
+    val ctx = LocalContext.current
+    var crash by remember { mutableStateOf(CrashLog.read(ctx)) }
+
     val state = rememberScalingLazyListState(0, 0)
     WearScreen(state = state) { padding ->
         ScalingLazyColumn(
@@ -66,6 +72,19 @@ fun WearMine(
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
                 item { WearPageTitle("我的") }
+            crash?.let { c ->
+                item {
+                    RowCard(
+                        "上次崩溃",
+                        CrashLog.brief(c),
+                        trailing = "清",
+                        onClick = {
+                            CrashLog.clear(ctx)
+                            crash = null
+                        },
+                    )
+                }
+            }
             if (loggedIn && me != null) {
                 item {
                     RowCard(

@@ -1,6 +1,9 @@
 package com.lira.furchannel.wear.ui
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -27,12 +35,13 @@ import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
-import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material3.AnimatedPage
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.PagerScaffoldDefaults
+import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.TimeText
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -55,7 +64,9 @@ import kotlin.math.abs
 /** 全局根容器：只允许一个，TimeText 由它锚定 */
 @Composable
 fun WearApp(content: @Composable () -> Unit) {
-    AppScaffold { content() }
+    // 时间只在这一层画。AppScaffold 的 timeText 没有默认值，不给就整屏没有时钟；
+    // 而 ScreenScaffold 那边自带一个默认 TimeText，两处都开就是两条时钟 + 双倍顶部留白。
+    AppScaffold(timeText = { TimeText() }) { content() }
 }
 
 /**
@@ -157,12 +168,14 @@ fun WearScreen(
 
     ScreenScaffold(
         scrollState = state,
-        // 页内不再画时间：全球 TimeText 已经由外层 AppScaffold 锚定，
-        // 两套叠在一起就是顶上那一大片空地 + 两条时钟
+        // 页内不画时间：全局那一个已经由 AppScaffold 钉在顶部
         timeText = {},
-        // M3 的 ScrollIndicator 是直条，切到圆盘上像根尺子；
-        // M2 的 PositionIndicator 才是沿表盘右弧弯的那根
-        scrollIndicator = { PositionIndicator(scalingLazyListState = state) },
+        // 官方 M3 1.7.2 只有直条 ScrollIndicator，M2 的 PositionIndicator 拉进来会被
+        // 这套 M3 脚手架压回直条（实测），所以按官方视觉自己沿圆轨画弧
+        scrollIndicator = { ArcScrollIndicator(state) },
+        // ScreenScaffold 默认的 contentPadding 是按「TimeText + 边缘按钮」留的，
+        // 在 pager 里被页码点再占一次，就成了上下各一大片空地。这里显式给死。
+        contentPadding = PaddingValues(start = 8.dp, top = 24.dp, end = 8.dp, bottom = 10.dp),
         modifier = modifier
             .fillMaxSize()
             .rotaryScrollable(behavior, focusRequester)
@@ -179,24 +192,49 @@ fun WearScreen(
                         change.consume()
                         // 滚轮一格的量级随平台不同：像素级的先除 64，格数级的直接用
                         val steps = if (abs(dy) > 4f) (dy / 64f).coerceIn(-4f, 4f) else dy.coerceIn(-4f, 4f)
-                        // dispatchRawDelta 是同步派发，比起协程 scrollBy 更跟手，也省一次调度
-                        state.dispatchRawDelta(steps * 60f)
+                        // dispatchRawDelta 在列表正被系统滚动/回弹时可能拒绝这次派发，
+                        // 桌面滚轮连滚十几格就会撞上，包住免得整个页面崩掉
+                        runCatching { state.dispatchRawDelta(steps * 60f) }
                     }
                 }
             },
     ) { inner ->
-        // ScreenScaffold 给的底部安全区是给「边缘按钮 + 页码点」两样一起算的，
-        // 但在 pager 里页码点已经由 PagerScaffold 单独占位，两套叠起来就是半屏空白。
-        // 这里把底部收掉一截，只留够最后一张卡露出圆角。
-        val ld = LocalLayoutDirection.current
-        val trimmed = with(LocalDensity.current) {
-            PaddingValues(
-                start = inner.calculateStartPadding(ld),
-                top = inner.calculateTopPadding(),
-                end = inner.calculateEndPadding(ld),
-                bottom = (inner.calculateBottomPadding() - 14.dp).coerceAtLeast(6.dp),
-            )
-        }
-        content(trimmed)
+        content(inner)
+    }
+}
+
+/**
+ * 圆盘右弧上的滚动指示器。
+ *
+ * 结构上它和官方 ScrollIndicator 同规格：贴圆边、只在滚动时淡入、长度固定、
+ * 顺着内容进度沿弧滑动 —— 区别只是轨迹是弧而不是一根直尺。
+ * 进度用「中心项序号 / 总项数」推，和表冠、手指、滚轮三种输入都一致。
+ */
+@Composable
+private fun ArcScrollIndicator(state: ScalingLazyListState) {
+    val total = state.layoutInfo.totalItemsCount
+    if (total <= 1) return
+    val progress = (state.centerItemIndex.toFloat() / (total - 1).toFloat()).coerceIn(0f, 1f)
+    val p by animateFloatAsState(progress, tween(durationMillis = 140), label = "arc-indicator")
+    val color = MaterialTheme.colorScheme.primary
+
+    Canvas(Modifier.fillMaxSize()) {
+        val stroke = 3.5.dp.toPx()
+        val radius = size.minDimension / 2f - stroke
+        if (radius <= 0f) return@Canvas
+        val span = 112f   // 指示器可以走的总弧范围（右侧，以 3 点钟为中心）
+        val sweep = 26f   // 指示器自身弧长
+        val startAngle = -span / 2f + p * (span - sweep)
+        drawArc(
+            color = color,
+            startAngle = startAngle,
+            sweepAngle = sweep,
+            useCenter = false,
+            topLeft = Offset((size.width - radius * 2f) / 2f, (size.height - radius * 2f) / 2f),
+            size = Size(radius * 2f, radius * 2f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+    }
+}
     }
 }
