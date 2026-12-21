@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 爪印取自 Google Material Symbols「pets」(Rounded, FILL)，仅做等比缩放，
+     造型完全遵循官方字形，不自行改比例 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -6,25 +8,18 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 爪印：四趾 + 掌垫合成一条 path（同向子路径，nonZero 填充），
-         这样整只爪共用一层渐变，不会出现接缝 -->
     <path
-        android:pathData="M44.3,47 a4.2,5.2 0 1 1 8.4,0 a4.2,5.2 0 1 1 -8.4,0 z
-            M55.3,47 a4.2,5.2 0 1 1 8.4,0 a4.2,5.2 0 1 1 -8.4,0 z
-            M33.9,52.5 a3.6,4.4 0 1 1 7.2,0 a3.6,4.4 0 1 1 -7.2,0 z
-            M65.9,52.5 a3.6,4.4 0 1 1 7.2,0 a3.6,4.4 0 1 1 -7.2,0 z
-            M42.5,63 a11.5,6.4 0 1 1 23,0 a11.5,6.4 0 1 1 -23,0 z">
+        android:pathData="M32.0,48.17 a5.5,5.5 0 1 0 11.0,0 a5.5,5.5 0 1 0 -11.0,0 z M41.9,39.37 a5.5,5.5 0 1 0 11.0,0 a5.5,5.5 0 1 0 -11.0,0 z M55.1,39.37 a5.5,5.5 0 1 0 11.0,0 a5.5,5.5 0 1 0 -11.0,0 z M65.0,48.17 a5.5,5.5 0 1 0 11.0,0 a5.5,5.5 0 1 0 -11.0,0 z M 65.748 59.962 c -1.914 -2.244 -3.52 -4.158 -5.456 -6.402 -1.012 -1.188 -2.31 -2.376 -3.85 -2.904 -0.242 -0.088 -0.484 -0.154 -0.726 -0.198 -0.55 -0.088 -1.144 -0.088 -1.716 -0.088 s -1.166 0.0 -1.738 0.11 c -0.242 0.044 -0.484 0.11 -0.726 0.198 -1.54 0.528 -2.816 1.716 -3.85 2.904 -1.914 2.244 -3.52 4.158 -5.456 6.402 -2.882 2.882 -6.424 6.072 -5.764 10.538 0.638 2.244 2.244 4.466 5.126 5.104 1.606 0.33 6.732 -0.968 12.188 -0.968 h 0.396 c 5.456 0.0 10.582 1.276 12.188 0.968 2.882 -0.638 4.488 -2.882 5.126 -5.104 0.682 -4.488 -2.86 -7.678 -5.742 -10.56 z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="34"
-                android:startY="40"
-                android:endX="74"
-                android:endY="70"
-                android:startColor="#5B8CFF"
-                android:centerColor="#6E6BF5"
-                android:endColor="#9B5CFF" />
+                android:startX="33"
+                android:startY="34"
+                android:endX="75"
+                android:endY="74"
+                android:startColor="#8FB6FF"
+                android:centerColor="#4E86F7"
+                android:endColor="#2A5FDC" />
         </aapt:attr>
     </path>
-
 </vector>
