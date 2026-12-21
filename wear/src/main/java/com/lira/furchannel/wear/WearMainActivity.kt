@@ -116,6 +116,10 @@ class WearMainActivity : ComponentActivity() {
                                         onOpen = { push(Over.Post(it)) },
                                         onRandom = { push(Over.Random) },
                                         onCompose = { push(Over.Compose) },
+                                        onPullDownBadge = {
+                                            if (self == null) push(Over.Login)
+                                            else push(Over.Badge)
+                                        },
                                     )
 
                                     WearTab.Gather -> WearGather(vdp)

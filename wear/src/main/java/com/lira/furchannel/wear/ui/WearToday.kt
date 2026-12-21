@@ -40,6 +40,8 @@ fun WearToday(
     onOpen: (TodayPost) -> Unit,
     onRandom: () -> Unit,
     onCompose: () -> Unit,
+    /** 列表已在顶部时继续下滑：掀开个人卡片 */
+    onPullDownBadge: () -> Unit = {},
 ) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -68,7 +70,7 @@ fun WearToday(
         posts.isEmpty() -> WearHint("今天还没有人发动态") { tick++ }
         else -> {
             val listState = rememberScalingLazyListState(0, 0)
-            WearScreen(state = listState) { padding ->
+            WearScreen(state = listState, pullDownTo = onPullDownBadge) { padding ->
                 ScalingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
