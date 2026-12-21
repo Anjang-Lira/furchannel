@@ -28,7 +28,6 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TimeText
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
@@ -73,16 +72,11 @@ fun WearUser(
     }
 
     val state = rememberScalingLazyListState()
-    Box(Modifier.fillMaxSize()) {
+    WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
-            contentPadding = PaddingValues(
-                start = WearSize.side,
-                end = WearSize.side,
-                top = WearSize.top,
-                bottom = WearSize.bottom,
-            ),
+            contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item { PageTop(p.displayName.ifBlank { "主页" }, onBack) }
@@ -204,6 +198,5 @@ fun WearUser(
             }
         }
 
-        TimeText(modifier = Modifier.align(Alignment.TopCenter))
     }
 }

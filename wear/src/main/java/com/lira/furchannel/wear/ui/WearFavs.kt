@@ -24,23 +24,20 @@ fun WearFavs(
     val list = remember(version) { favs.all() }
     val state = rememberScalingLazyListState()
 
-    ScalingLazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = state,
-        contentPadding = PaddingValues(
-            start = WearSize.side,
-            end = WearSize.side,
-            top = WearSize.top,
-            bottom = WearSize.bottom,
-        ),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        item { PageTop("收藏 ${list.size}", onBack) }
-        if (list.isEmpty()) {
-            item { RowCard("还空着", "在别人的主页点「收藏」，这里就会有一条") }
-        }
-        items(list, key = { it.username }) { p ->
-            WearUserRow(p) { onOpen(p) }
+    WearScreen(state = state) { padding ->
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = state,
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item { PageTop("收藏 ${list.size}", onBack) }
+            if (list.isEmpty()) {
+                item { RowCard("还空着", "在别人的主页点「收藏」，这里就会有一条") }
+            }
+            items(list, key = { it.username }) { p ->
+                WearUserRow(p) { onOpen(p) }
+            }
         }
     }
 }

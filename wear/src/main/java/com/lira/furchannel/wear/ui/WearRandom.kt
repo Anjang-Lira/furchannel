@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.TimeText
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.TodayPost
 
@@ -48,16 +47,11 @@ fun WearRandom(api: FurApi, onBack: () -> Unit, onOpenPost: (TodayPost) -> Unit)
     }
 
     val state = rememberScalingLazyListState()
-    Box(Modifier.fillMaxSize()) {
+    WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
-            contentPadding = PaddingValues(
-                start = WearSize.side,
-                end = WearSize.side,
-                top = WearSize.top,
-                bottom = WearSize.bottom,
-            ),
+            contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item { PageTop("随机", onBack) }
@@ -67,6 +61,5 @@ fun WearRandom(api: FurApi, onBack: () -> Unit, onOpenPost: (TodayPost) -> Unit)
             }
             if (error != null) item { RowCard("这次没抽到", error) }
         }
-        TimeText(modifier = Modifier.align(Alignment.TopCenter))
     }
 }

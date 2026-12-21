@@ -28,7 +28,6 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TimeText
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -64,16 +63,11 @@ fun WearBadge(me: Profile, onBack: (() -> Unit)? = null) {
     val qr = remember(link) { runCatching { qrBitmap(link) }.getOrNull() }
     val state = rememberScalingLazyListState()
 
-    Box(Modifier.fillMaxSize()) {
+    WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
-            contentPadding = PaddingValues(
-                start = WearSize.side,
-                end = WearSize.side,
-                top = WearSize.top,
-                bottom = WearSize.bottom,
-            ),
+            contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item { PageTop("我的名片", onBack) }
@@ -136,6 +130,5 @@ fun WearBadge(me: Profile, onBack: (() -> Unit)? = null) {
             }
         }
 
-        TimeText(modifier = Modifier.align(Alignment.TopCenter))
     }
 }

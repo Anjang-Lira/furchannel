@@ -24,7 +24,6 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TimeText
 import com.lira.furchannel.data.TodayPost
 
 /**
@@ -34,16 +33,11 @@ import com.lira.furchannel.data.TodayPost
 @Composable
 fun WearDetail(post: TodayPost, onBack: () -> Unit) {
     val listState = rememberScalingLazyListState()
-    Box(Modifier.fillMaxSize()) {
+    WearScreen(state = listState) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(
-                start = WearSize.side,
-                end = WearSize.side,
-                top = WearSize.top,
-                bottom = WearSize.bottom,
-            ),
+            contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item {
@@ -140,6 +134,5 @@ fun WearDetail(post: TodayPost, onBack: () -> Unit) {
             }
         }
 
-        TimeText(modifier = Modifier.align(Alignment.TopCenter))
     }
 }

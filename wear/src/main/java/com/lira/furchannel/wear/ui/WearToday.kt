@@ -25,7 +25,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TimeText
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.TodayPost
 
@@ -69,18 +68,14 @@ fun WearToday(
         posts.isEmpty() -> WearHint("今天还没有人发动态") { tick++ }
         else -> {
             val listState = rememberScalingLazyListState()
-            Box(Modifier.fillMaxSize()) {
+            WearScreen(state = listState) { padding ->
                 ScalingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(
-                        start = WearSize.side,
-                        end = WearSize.side,
-                        top = WearSize.top,
-                        bottom = WearSize.bottom,
-                    ),
+                    contentPadding = padding,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                item { WearPageTitle("今天") }
                     if (offline) {
                         item { OfflineNote() }
                     }
@@ -92,7 +87,6 @@ fun WearToday(
                     item { TextAction("发一条今天") { onCompose() } }
                 }
 
-                TimeText(modifier = Modifier.align(Alignment.TopCenter))
             }
         }
     }

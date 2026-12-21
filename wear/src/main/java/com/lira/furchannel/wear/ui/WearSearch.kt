@@ -62,17 +62,13 @@ fun WearSearch(
     }
 
     val state = rememberScalingLazyListState()
-    ScalingLazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = state,
-        contentPadding = PaddingValues(
-            start = WearSize.side,
-            end = WearSize.side,
-            top = WearSize.top,
-            bottom = WearSize.bottom,
-        ),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    WearScreen(state = state) { padding ->
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = state,
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
         item { PageTop("搜索", onBack) }
         item {
             Box(
@@ -110,6 +106,7 @@ fun WearSearch(
                 WearUserRow(p) { onOpenUser(p) }
             }
             searched.isNotBlank() -> item { RowCard("没有结果", "换个关键词试试") }
+        }
         }
     }
 }

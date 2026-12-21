@@ -23,16 +23,11 @@ import androidx.wear.compose.material3.Text
 @Composable
 fun WearLogin(onBack: () -> Unit) {
     val state = rememberScalingLazyListState()
-    Box(Modifier.fillMaxSize()) {
+    WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
-            contentPadding = PaddingValues(
-                start = WearSize.side,
-                end = WearSize.side,
-                top = WearSize.top,
-                bottom = WearSize.bottom,
-            ),
+            contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item { PageTop("登录", onBack) }

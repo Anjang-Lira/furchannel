@@ -29,8 +29,8 @@ android {
         // Pixel Watch 2 出厂是 Wear OS 4（API 33），下限放到 30 兼容更多表
         minSdk = 30
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-wear"
+        versionCode = 4
+        versionName = "0.4.0-wear"
 
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
         val vdpSecret = System.getenv("VDP_APP_SECRET") ?: ""
@@ -76,6 +76,10 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // AppScaffold / PagerScaffold / ScreenScaffold / TransformingLazyColumn 这一套
+        // 在 1.7.2 里还挂着实验注解，但正是官方文档推荐的写法，全模块统一放行
+        optIn.add("androidx.wear.compose.material3.ExperimentalWearComposeMaterial3Api")
+        optIn.add("androidx.wear.compose.foundation.ExperimentalWearFoundationApi")
     }
 }
 
@@ -93,8 +97,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // Wear OS 原生 MD3：ScalingLazyColumn / TimeText / PositionIndicator / 52dp 圆形按钮
-    // 全是这一套提供的，自己手搓永远不像系统应用
+    // Wear OS 原生 MD3：AppScaffold / PagerScaffold / ScreenScaffold / TimeText / ScrollIndicator
+    // 这一套是官方文档给的骨架层级，自己手搓导航条怎么都不像系统应用
     implementation("androidx.wear.compose:compose-material3:1.7.2")
     implementation("androidx.wear.compose:compose-foundation:1.7.2")
 

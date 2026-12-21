@@ -19,7 +19,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TimeText
 import com.lira.furchannel.data.Gathering
 import com.lira.furchannel.data.Vdp
 import java.time.YearMonth
@@ -63,16 +62,11 @@ fun WearGather(vdp: Vdp) {
         error != null && list.isEmpty() -> WearHint(error ?: "加载失败") { months = months.toList() }
         else -> {
             val state = rememberScalingLazyListState()
-            Box(Modifier.fillMaxSize()) {
+            WearScreen(state = state) { padding ->
                 ScalingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = state,
-                    contentPadding = PaddingValues(
-                        start = WearSize.side,
-                        end = WearSize.side,
-                        top = WearSize.top,
-                        bottom = WearSize.bottom,
-                    ),
+                    contentPadding = padding,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     item {
@@ -105,8 +99,6 @@ fun WearGather(vdp: Vdp) {
                     }
                 }
 
-                TimeText(modifier = Modifier.align(Alignment.TopCenter))
-
                 detail?.let { g ->
                     GatheringSheet(g) { detail = null }
                 }
@@ -124,15 +116,11 @@ private fun GatheringSheet(g: Gathering, onClose: () -> Unit) {
             .background(MaterialTheme.colorScheme.background),
     ) {
         val state = rememberScalingLazyListState()
+        WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
-            contentPadding = PaddingValues(
-                start = WearSize.side,
-                end = WearSize.side,
-                top = WearSize.top,
-                bottom = WearSize.bottom,
-            ),
+            contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item { PageTop("聚会", onClose) }
@@ -155,6 +143,7 @@ private fun GatheringSheet(g: Gathering, onClose: () -> Unit) {
                     item { RowCard(name) }
                 }
             }
+        }
         }
     }
 }

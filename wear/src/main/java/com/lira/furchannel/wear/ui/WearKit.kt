@@ -88,26 +88,27 @@ enum class WearTab(val label: String) {
 /**
  * 手表框：在非手表设备上，按手表的物理规格画一个圆，把界面塞进去。
  *
- * 尺寸推导：内部按 density = 2 × scale 排版，204dp 就是 408 × scale 像素；
- * 外框直接用**同一批像素**换算成当前环境的 dp，所以无论宿主机是 1x 桌面还是 3x 手机，
- * 圆和内容永远严丝合缝，不会被裁掉半屏。
- * 窗口比圆还小的时候整体等比缩，而不是照旧画。
+ * 尺寸推导：Pixel Watch 2 是 408px / 204dp，也就是 density = 2。
+ * 圆框画多大，内部就按 density = 2 × scale 排版 —— 表盘里的 204dp 正好铺满这个圆，
+ * 换算用的是同一批像素，所以宿主机是 1x 桌面还是 3x 手机都不会错位。
+ *
+ * 圆永远完整落在窗口里：取窗口较短边减掉四周留白再定 scale，窗口再小也只是整圆变小，
+ * 不会出现「圆被窗口切掉一半」或者「内容比圆大一倍」的情况。
  */
 @Composable
 fun WatchFrame(content: @Composable () -> Unit) {
     val outer = LocalDensity.current
-    val wantScale = 1.6f
 
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF15161A)),
+            .background(Color(0xFF101114)),
         contentAlignment = Alignment.Center,
     ) {
-        val availPx = minOf(maxWidth.value * outer.density, maxHeight.value * outer.density)
-        val scale = if (availPx > WearSize.px * wantScale) wantScale
-        else (availPx - 16f * outer.density).coerceAtLeast(WearSize.px * 0.5f) / WearSize.px
-
+        // 四周各留 20dp，圆边不至于贴死窗口
+        val marginPx = with(outer) { 20.dp.toPx() }
+        val availPx = minOf(with(outer) { maxWidth.toPx() }, with(outer) { maxHeight.toPx() }) - marginPx * 2
+        val scale = (availPx / WearSize.px).coerceIn(0.5f, 2.2f)
         val frameSide = with(outer) { (WearSize.px * scale).toDp() }
 
         Box(
@@ -115,136 +116,12 @@ fun WatchFrame(content: @Composable () -> Unit) {
                 .size(frameSide)
                 .clip(CircleShape)
                 .background(Color.Black)
-                .border(1.5.dp, Color(0xFF3A3C42), CircleShape),
+                .border(1.dp, Color(0xFF2B2D33), CircleShape),
         ) {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = 2f * scale, fontScale = 1f),
             ) {
                 Box(Modifier.fillMaxSize()) { content() }
-            }
-        }
-    }
-}
-
-/**
- * 底部导航条：手表上没有 Tab 栏的位置，做成一枚悬浮的小胶囊，
- * 三格图标，选中格子上亮一层色。整体宽度压在圆屏底部的弦长以内，不会被弧线切掉。
- */
-@Composable
-fun WearNavBar(current: WearTab, onSelect: (WearTab) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .width(124.dp)
-            .height(30.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(WearTab.Today, WearTab.Gather, WearTab.Explore, WearTab.Me).forEach { tab ->
-            val on = tab == current
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                    )
-                    .clickable { onSelect(tab) },
-                contentAlignment = Alignment.Center,
-            ) {
-                WearTabIcon(
-                    tab,
-                    if (on) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    17.dp,
-                )
-            }
-        }
-    }
-}
-
-/** 图标自己画：手表这条路不引 material-icons，省几百 KB 也省启动时类加载 */
-@Composable
-fun WearTabIcon(tab: WearTab, tint: Color, size: Dp) {
-    Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val stroke = w * 0.11f
-        when (tab) {
-            WearTab.Today -> {
-                listOf(0.2f, 0.5f, 0.8f).forEachIndexed { i, y ->
-                    val len = if (i == 1) w * 0.72f else w * 0.9f
-                    drawLine(
-                        tint,
-                        Offset(w * 0.05f, h * y),
-                        Offset(w * 0.05f + len, h * y),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-
-            WearTab.Gather -> {
-                // 两个人形：聚会就是「一群兽兽」
-                drawCircle(
-                    tint,
-                    radius = w * 0.15f,
-                    center = Offset(w * 0.33f, h * 0.36f),
-                    style = Stroke(stroke),
-                )
-                drawArc(
-                    tint, 200f, 140f, false,
-                    topLeft = Offset(w * 0.06f, h * 0.52f),
-                    size = Size(w * 0.55f, h * 0.5f),
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
-                drawCircle(
-                    tint,
-                    radius = w * 0.13f,
-                    center = Offset(w * 0.68f, h * 0.42f),
-                    style = Stroke(stroke),
-                )
-                drawArc(
-                    tint, 200f, 140f, false,
-                    topLeft = Offset(w * 0.46f, h * 0.58f),
-                    size = Size(w * 0.48f, h * 0.44f),
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
-            }
-
-            WearTab.Explore -> {
-                drawCircle(
-                    tint,
-                    radius = w * 0.28f,
-                    center = Offset(w * 0.42f, h * 0.42f),
-                    style = Stroke(stroke),
-                )
-                drawLine(
-                    tint,
-                    Offset(w * 0.63f, h * 0.63f),
-                    Offset(w * 0.92f, h * 0.92f),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            WearTab.Me -> {
-                drawCircle(
-                    tint,
-                    radius = w * 0.17f,
-                    center = Offset(w * 0.5f, h * 0.31f),
-                    style = Stroke(stroke),
-                )
-                drawArc(
-                    tint,
-                    startAngle = 200f,
-                    sweepAngle = 140f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.14f, h * 0.5f),
-                    size = Size(w * 0.72f, h * 0.62f),
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
             }
         }
     }
@@ -314,8 +191,6 @@ fun WearPostCard(post: TodayPost, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(WearSize.cardCorner),
-        contentPadding = PaddingValues(10.dp),
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -392,6 +267,17 @@ fun WearHint(text: String, onClick: (() -> Unit)? = null) {
     }
 }
 
+/** 一级页标题：翻页之后靠它认页，样式贴官方 ListHeader 的字号 */
+@Composable
+fun WearPageTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
+}
+
 /** 分组小标题：手表上一层 24dp 的卡片太占地方，标题就是标题，不加底 */
 @Composable
 fun SectionLabel(text: String) {
@@ -414,8 +300,6 @@ fun RowCard(
     Card(
         onClick = { onClick?.invoke() },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(WearSize.cardCorner),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -483,8 +367,6 @@ fun WearUserRow(p: com.lira.furchannel.data.Profile, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(WearSize.cardCorner),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WearAvatar(p.avatar, 28.dp)

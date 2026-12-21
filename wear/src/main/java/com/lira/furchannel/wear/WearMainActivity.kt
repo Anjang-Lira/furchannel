@@ -6,20 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.lira.furchannel.data.CloudStore
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.FurApi
@@ -27,6 +22,7 @@ import com.lira.furchannel.data.Profile
 import com.lira.furchannel.data.TodayPost
 import com.lira.furchannel.data.Vdp
 import com.lira.furchannel.wear.ui.WatchFrame
+import com.lira.furchannel.wear.ui.WearApp
 import com.lira.furchannel.wear.ui.WearBadge
 import com.lira.furchannel.wear.ui.WearCloud
 import com.lira.furchannel.wear.ui.WearCompose
@@ -34,9 +30,9 @@ import com.lira.furchannel.wear.ui.WearExplore
 import com.lira.furchannel.wear.ui.WearFavs
 import com.lira.furchannel.wear.ui.WearGather
 import com.lira.furchannel.wear.ui.WearHeat
+import com.lira.furchannel.wear.ui.WearHomePager
 import com.lira.furchannel.wear.ui.WearLogin
 import com.lira.furchannel.wear.ui.WearMine
-import com.lira.furchannel.wear.ui.WearNavBar
 import com.lira.furchannel.wear.ui.WearPost
 import com.lira.furchannel.wear.ui.WearRandom
 import com.lira.furchannel.wear.ui.WearSearch
@@ -84,73 +80,80 @@ class WearMainActivity : ComponentActivity() {
                 val cloudStore = remember { CloudStore(ctx.applicationContext) }
 
                 val shell: @Composable () -> Unit = {
-                    var tab by remember { mutableStateOf(WearTab.Today) }
-                    val stack = remember { mutableStateListOf<Over>() }
-                    var me by remember { mutableStateOf<Profile?>(null) }
-                    var loggedIn by remember { mutableStateOf(api.loggedIn) }
-                    var favVersion by remember { mutableIntStateOf(0) }
+                    // 整个 App 只有一个 AppScaffold：TimeText 钉在顶部，翻页与返回时都不动
+                    WearApp {
+                        var tab by remember { mutableIntStateOf(0) }
+                        val stack = remember { mutableStateListOf<Over>() }
+                        var me by remember { mutableStateOf<Profile?>(null) }
+                        var loggedIn by remember { mutableStateOf(api.loggedIn) }
+                        var favVersion by remember { mutableIntStateOf(0) }
 
-                    // 已经登录过（令牌在本地）就把自己的档案读回来
-                    androidx.compose.runtime.LaunchedEffect(loggedIn) {
-                        if (loggedIn && me == null) {
-                            me = runCatching { api.me() }.getOrNull()
+                        // 已经登录过（令牌在本地）就把自己的档案读回来
+                        LaunchedEffect(loggedIn) {
+                            if (loggedIn && me == null) {
+                                me = runCatching { api.me() }.getOrNull()
+                            }
                         }
-                    }
 
-                    val push: (Over) -> Unit = { stack.add(it) }
-                    val pop: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
-                    BackHandler(enabled = stack.isNotEmpty()) { pop() }
+                        val push: (Over) -> Unit = { stack.add(it) }
+                        val pop: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+                        BackHandler(enabled = stack.isNotEmpty()) { pop() }
 
-                    val openUser: (Profile) -> Unit = { p ->
-                        push(Over.User(p.username.ifBlank { p.id }, p))
-                    }
+                        val openUser: (Profile) -> Unit = { p ->
+                            push(Over.User(p.username.ifBlank { p.id }, p))
+                        }
 
-                    Box(Modifier.fillMaxSize()) {
                         val top = stack.lastOrNull()
 
-                        when {
-                            top == null -> when (tab) {
-                                WearTab.Today -> WearToday(
-                                    api = api,
-                                    onOpen = { push(Over.Post(it)) },
-                                    onRandom = { push(Over.Random) },
-                                    onCompose = { push(Over.Compose) },
-                                )
+                        if (top == null) {
+                            // 一级页：官方 HorizontalPager 翻页，页码点由 PagerScaffold 画在圆屏底部
+                            WearHomePager(
+                                current = tab,
+                                onSettle = { tab = it },
+                            ) { index ->
+                                when (WearTab.entries.getOrNull(index) ?: WearTab.Today) {
+                                    WearTab.Today -> WearToday(
+                                        api = api,
+                                        onOpen = { push(Over.Post(it)) },
+                                        onRandom = { push(Over.Random) },
+                                        onCompose = { push(Over.Compose) },
+                                    )
 
-                                WearTab.Gather -> WearGather(vdp)
+                                    WearTab.Gather -> WearGather(vdp)
 
-                                WearTab.Explore -> WearExplore(
-                                    vdp = vdp,
-                                    onOpenUser = openUser,
-                                    onOpenSearch = { push(Over.Search) },
-                                )
+                                    WearTab.Explore -> WearExplore(
+                                        vdp = vdp,
+                                        onOpenUser = openUser,
+                                        onOpenSearch = { push(Over.Search) },
+                                    )
 
-                                WearTab.Me -> WearMine(
-                                    api = api,
-                                    me = me,
-                                    loggedIn = loggedIn,
-                                    favCount = favs.count(),
-                                    onLogin = { push(Over.Login) },
-                                    onLogout = {
-                                        api.token = null
-                                        loggedIn = false
-                                        me = null
-                                    },
-                                    onOpenBadge = {
-                                        val self = me
-                                        if (self == null) push(Over.Login) else push(Over.Badge)
-                                    },
-                                    onOpenFavs = { push(Over.Favs) },
-                                    onOpenRandom = { push(Over.Random) },
-                                    onOpenHeat = { push(Over.Heat) },
-                                    onOpenSearch = { push(Over.Search) },
-                                    onOpenCloud = { push(Over.Cloud) },
-                                    onOpenSocial = { push(Over.Social) },
-                                    onOpenSettings = { push(Over.Settings) },
-                                )
+                                    WearTab.Me -> WearMine(
+                                        api = api,
+                                        me = me,
+                                        loggedIn = loggedIn,
+                                        favCount = favs.count(),
+                                        onLogin = { push(Over.Login) },
+                                        onLogout = {
+                                            api.token = null
+                                            loggedIn = false
+                                            me = null
+                                        },
+                                        onOpenBadge = {
+                                            val self = me
+                                            if (self == null) push(Over.Login) else push(Over.Badge)
+                                        },
+                                        onOpenFavs = { push(Over.Favs) },
+                                        onOpenRandom = { push(Over.Random) },
+                                        onOpenHeat = { push(Over.Heat) },
+                                        onOpenSearch = { push(Over.Search) },
+                                        onOpenCloud = { push(Over.Cloud) },
+                                        onOpenSocial = { push(Over.Social) },
+                                        onOpenSettings = { push(Over.Settings) },
+                                    )
+                                }
                             }
-
-                            top is Over.Post -> WearPost(
+                        } else when (top) {
+                            is Over.Post -> WearPost(
                                 api = api,
                                 seed = top.post,
                                 loggedIn = loggedIn,
@@ -159,7 +162,7 @@ class WearMainActivity : ComponentActivity() {
                                 onOpenPost = { push(Over.Post(it)) },
                             )
 
-                            top is Over.User -> WearUser(
+                            is Over.User -> WearUser(
                                 api = api,
                                 favs = favs,
                                 key = top.key,
@@ -171,26 +174,26 @@ class WearMainActivity : ComponentActivity() {
                                 onOpenProfile = openUser,
                             )
 
-                            top is Over.Favs -> WearFavs(
+                            is Over.Favs -> WearFavs(
                                 favs = favs,
                                 version = favVersion,
                                 onBack = pop,
                                 onOpen = openUser,
                             )
 
-                            top is Over.Random -> WearRandom(
+                            is Over.Random -> WearRandom(
                                 api = api,
                                 onBack = pop,
                                 onOpenPost = { push(Over.Post(it)) },
                             )
 
-                            top is Over.Heat -> WearHeat(
+                            is Over.Heat -> WearHeat(
                                 api = api,
                                 username = me?.username?.takeIf { it.isNotBlank() },
                                 onBack = pop,
                             )
 
-                            top is Over.Settings -> WearSettings(
+                            is Over.Settings -> WearSettings(
                                 api = api,
                                 favCount = favs.count(),
                                 onBack = pop,
@@ -201,14 +204,14 @@ class WearMainActivity : ComponentActivity() {
                                 onOpenFavs = { push(Over.Favs) },
                             )
 
-                            top is Over.Search -> WearSearch(
+                            is Over.Search -> WearSearch(
                                 api = api,
                                 vdp = vdp,
                                 onBack = pop,
                                 onOpenUser = openUser,
                             )
 
-                            top is Over.Cloud -> WearCloud(
+                            is Over.Cloud -> WearCloud(
                                 api = api,
                                 store = cloudStore,
                                 loggedIn = loggedIn,
@@ -216,7 +219,7 @@ class WearMainActivity : ComponentActivity() {
                                 onOpenUser = openUser,
                             )
 
-                            top is Over.Badge -> {
+                            is Over.Badge -> {
                                 val self = me
                                 if (self == null) {
                                     WearLogin(onBack = pop)
@@ -225,7 +228,7 @@ class WearMainActivity : ComponentActivity() {
                                 }
                             }
 
-                            top is Over.Social -> WearSocial(
+                            is Over.Social -> WearSocial(
                                 api = api,
                                 loggedIn = loggedIn,
                                 onBack = pop,
@@ -247,19 +250,9 @@ class WearMainActivity : ComponentActivity() {
                                 },
                             )
 
-                            top is Over.Login -> WearLogin(onBack = pop)
+                            is Over.Login -> WearLogin(onBack = pop)
 
                             else -> WearCompose(onBack = pop)
-                        }
-
-                        if (top == null) {
-                            WearNavBar(
-                                current = tab,
-                                onSelect = { tab = it },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 6.dp),
-                            )
                         }
                     }
                 }
