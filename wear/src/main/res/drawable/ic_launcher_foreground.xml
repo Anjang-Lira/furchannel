@@ -1,48 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  FrCard 图标前景（108dp 画布，内容收在中心 66dp 圆内）。
-
-  图形语言：卡片里扣一个爪印。
-  - 卡片 = 这个 App 的本体（随身名片）
-  - 爪印 = 兽频道的「击爪」，也是圈里最好认的符号
-  爪印是透明挖空而不是画成另一个颜色：自适应图标的前景层叠在背景上，
-  挖空处直接露出背景色，换背景就等于换洞口颜色；
-  monochrome 层取 alpha 通道，同一份文件被系统重着色也是对的。
-
-  爪印比例按真爪来：中间两趾高、外侧两趾低一档且小一圈，
-  掌垫是压扁的椭圆 —— 四趾排成一排的圆点会看成「虎钳」，不像爪。
--->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 白色圆角卡片：48 x 40，四角 7 -->
+    <!-- 爪印：四趾 + 掌垫合成一条 path（同向子路径，nonZero 填充），
+         这样整只爪共用一层渐变，不会出现接缝 -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M37,34 h34 a7,7 0 0 1 7,7 v26 a7,7 0 0 1 -7,7 h-34
-            a7,7 0 0 1 -7,-7 v-26 a7,7 0 0 1 7,-7 z" />
-
-    <!-- 外侧两趾：更低更外、小一圈，撑出爪的「拱」 -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M37.1,51 a2.7,3.5 0 1 1 5.4,0 a2.7,3.5 0 1 1 -5.4,0 z" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M65.5,51 a2.7,3.5 0 1 1 5.4,0 a2.7,3.5 0 1 1 -5.4,0 z" />
-
-    <!-- 中间两趾：竖椭圆，像趾不像点 -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M45.5,47.5 a3,3.7 0 1 1 6,0 a3,3.7 0 1 1 -6,0 z" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M56.5,47.5 a3,3.7 0 1 1 6,0 a3,3.7 0 1 1 -6,0 z" />
-
-    <!-- 掌垫：宽而扁 -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M45.2,61 a8.8,4.7 0 1 1 17.6,0 a8.8,4.7 0 1 1 -17.6,0 z" />
+        android:pathData="M44.3,47 a4.2,5.2 0 1 1 8.4,0 a4.2,5.2 0 1 1 -8.4,0 z
+            M55.3,47 a4.2,5.2 0 1 1 8.4,0 a4.2,5.2 0 1 1 -8.4,0 z
+            M33.9,52.5 a3.6,4.4 0 1 1 7.2,0 a3.6,4.4 0 1 1 -7.2,0 z
+            M65.9,52.5 a3.6,4.4 0 1 1 7.2,0 a3.6,4.4 0 1 1 -7.2,0 z
+            M42.5,63 a11.5,6.4 0 1 1 23,0 a11.5,6.4 0 1 1 -23,0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="34"
+                android:startY="40"
+                android:endX="74"
+                android:endY="70"
+                android:startColor="#5B8CFF"
+                android:centerColor="#6E6BF5"
+                android:endColor="#9B5CFF" />
+        </aapt:attr>
+    </path>
 
 </vector>
