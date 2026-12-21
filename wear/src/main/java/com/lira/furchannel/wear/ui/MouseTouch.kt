@@ -5,8 +5,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.pager.PagerState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
@@ -51,7 +54,7 @@ internal fun Modifier.mouseDragScrollList(state: ScalingLazyListState): Modifier
                         }
                     }
 
-                    PointerEventType.Release, PointerEventType.Cancel -> {
+                    PointerEventType.Release, PointerEventType.Exit -> {
                         active = false
                         travel = 0f
                     }
@@ -66,7 +69,7 @@ internal fun Modifier.mouseDragScrollList(state: ScalingLazyListState): Modifier
  * 横向拖动 -> 翻页。拖的时候页面跟着走，松手吸附到最近一页，
  * 和手指横滑的观感一致（动画和弹簧仍由 Wear 的 flingBehavior 收尾）。
  */
-internal fun Modifier.mouseDragPagerPages(pager: PagerState): Modifier =
+internal fun Modifier.mouseDragPagerPages(pager: PagerState, scope: CoroutineScope): Modifier =
     pointerInput(pager) {
         val slop = mouseSlopDp.dp.toPx()
         awaitPointerEventScope {
@@ -94,9 +97,10 @@ internal fun Modifier.mouseDragPagerPages(pager: PagerState): Modifier =
                         }
                     }
 
-                    PointerEventType.Release, PointerEventType.Cancel -> {
+                    PointerEventType.Release, PointerEventType.Exit -> {
                         if (active && travel > slop) {
-                            runCatching { pager.animateScrollToPage(pager.currentPage) }
+                            // 松手吸附到最近一页：动画收尾交给 pager 自己
+                            scope.launch { runCatching { pager.animateScrollToPage(pager.currentPage) } }
                         }
                         active = false
                         travel = 0f
