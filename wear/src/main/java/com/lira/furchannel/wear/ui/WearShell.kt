@@ -4,6 +4,8 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +18,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
@@ -172,6 +177,18 @@ fun WearScreen(
                 }
             },
     ) { inner ->
-        content(inner)
+        // ScreenScaffold 给的底部安全区是给「边缘按钮 + 页码点」两样一起算的，
+        // 但在 pager 里页码点已经由 PagerScaffold 单独占位，两套叠起来就是半屏空白。
+        // 这里把底部收掉一截，只留够最后一张卡露出圆角。
+        val ld = LocalLayoutDirection.current
+        val trimmed = with(LocalDensity.current) {
+            PaddingValues(
+                start = inner.calculateStartPadding(ld),
+                top = inner.calculateTopPadding(),
+                end = inner.calculateEndPadding(ld),
+                bottom = (inner.calculateBottomPadding() - 14.dp).coerceAtLeast(6.dp),
+            )
+        }
+        content(trimmed)
     }
 }

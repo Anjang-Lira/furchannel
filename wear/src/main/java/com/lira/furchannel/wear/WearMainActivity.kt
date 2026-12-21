@@ -222,7 +222,7 @@ class WearMainActivity : ComponentActivity() {
                             is Over.Badge -> {
                                 val self = me
                                 if (self == null) {
-                                    WearLogin(onBack = pop)
+                                    WearLogin(onBack = pop, onLoggedIn = { loggedIn = true })
                                 } else {
                                     WearBadge(self, onBack = pop)
                                 }
@@ -250,7 +250,7 @@ class WearMainActivity : ComponentActivity() {
                                 },
                             )
 
-                            is Over.Login -> WearLogin(onBack = pop)
+                            is Over.Login -> WearLogin(onBack = pop, onLoggedIn = { loggedIn = true })
 
                             else -> WearCompose(onBack = pop)
                         }

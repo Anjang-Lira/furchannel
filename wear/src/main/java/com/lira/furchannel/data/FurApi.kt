@@ -8,11 +8,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import okhttp3.Cache
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class FurApi(private val ctx: Context) {
@@ -21,6 +23,8 @@ class FurApi(private val ctx: Context) {
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // 断网/弱网先出旧数据：20MB 封顶，允许时直接复用，不再走一次流量
+            .cache(Cache(File(ctx.cacheDir, "okhttp"), 20L * 1024 * 1024))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .callTimeout(25, TimeUnit.SECONDS)
@@ -32,6 +36,15 @@ class FurApi(private val ctx: Context) {
                     .header("Accept-Language", "zh-CN,zh;q=0.9")
                     .build()
                 chain.proceed(req)
+            }
+            // 服务端不给 Cache-Control，这里补一条让 OkHttp 敢存：GET 五分钟内可复用
+            .addNetworkInterceptor { chain ->
+                val resp = chain.proceed(chain.request())
+                if (chain.request().method == "GET" && resp.isSuccessful) {
+                    resp.newBuilder().header("Cache-Control", "public, max-age=300").build()
+                } else {
+                    resp
+                }
             }
             .build()
     }

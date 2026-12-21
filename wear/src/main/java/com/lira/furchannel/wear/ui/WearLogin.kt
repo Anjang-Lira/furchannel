@@ -1,28 +1,82 @@
 package com.lira.furchannel.wear.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import com.lira.furchannel.data.FurApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 登录：手表上这条路走不通，就把原因写完，不给一个点不动的按钮。
+ * 登录：手表上开不了浏览器走 OAuth，所以先用令牌登录。
  *
- * OAuth 需要浏览器承载站点授权页，Wear OS 没有可用的浏览器。
- * 正解是通过 Wearable Data Layer 从配对的手机版取令牌，那是下一步的事。
+ * 令牌在手机版登录后拿得到，粘进手表就能直接用 —— 击爪、通知、扩列、发帖、
+ * 云端档案这些要登录态的功能全部解锁。令牌只存本机 SharedPreferences。
+ *
+ * 下一步再做 Wearable Data Layer 一键同步：手机上登录，手表自动拿到同一份令牌。
  */
 @Composable
-fun WearLogin(onBack: () -> Unit) {
+fun WearLogin(onBack: () -> Unit, onLoggedIn: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val api = remember { FurApi(ctx.applicationContext) }
+    val scope = rememberCoroutineScope()
     val state = rememberScalingLazyListState()
+
+    var input by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var who by remember { mutableStateOf<String?>(null) }
+
+    val submit: () -> Unit = {
+        val t = input.trim()
+        if (t.isBlank()) {
+            error = "先把令牌粘进来"
+        } else if (!busy) {
+            busy = true
+            error = null
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { api.me(tokenOverride = t) } }
+                busy = false
+                result.onSuccess { profile ->
+                    api.token = t
+                    who = profile.displayName.ifBlank { profile.username }
+                    onLoggedIn()
+                }.onFailure { e ->
+                    error = e.message ?: "令牌没通过校验"
+                }
+            }
+        }
+    }
+
     WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -30,29 +84,87 @@ fun WearLogin(onBack: () -> Unit) {
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
-            item { PageTop("登录", onBack) }
+            item { PageTop("令牌登录", onBack) }
+
             item {
                 Text(
-                    "手表的兽频道授权要开浏览器、输账号、点同意，这一串在 204dp 的表盘上做不了。",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            item {
-                Text(
-                    "眼下能用的：今天、探索、聚会、他人主页、帖子详情、搜索、随机、收藏、名片 —— 全是匿名可读的那部分，一条都不少。",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            item {
-                Text(
-                    "击爪、通知、扩列、发帖、云端档案要登录态。下一步我会做手机版到手表的一次性令牌同步：你在手机版登录后，手表自动拿到同一份 token，不用再输一次密码。",
+                    "在手机版「我的 → 设置」复制访问令牌，粘到下面。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            item {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    if (input.isBlank()) {
+                        Text(
+                            "粘贴令牌",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BasicTextField(
+                        value = input,
+                        onValueChange = {
+                            input = it.trim()
+                            error = null
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            item {
+                Card(
+                    onClick = submit,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        Text(
+                            if (busy) "正在校验…" else "验证并登录",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (who != null) {
+                            Text(
+                                "已登录：$who",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else if (error != null) {
+                            Text(
+                                error ?: "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 Text(
-                    "想先看功能？直接返回，匿名能看的部分已经全接上了。",
+                    "令牌等同密码：只存在这块表上，卸载即清空，别截图外发。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.padding(horizontal = 4.dp),
