@@ -82,8 +82,7 @@ internal fun Modifier.mouseDragPagerPages(pager: PagerState, scope: CoroutineSco
             var accum = 0f
             var startPage = 0
 
-            fun pageWidth(): Float =
-                pager.layoutInfo.viewportSize.width.toFloat().coerceAtLeast(1f)
+            fun pageWidth(): Float = size.width.toFloat().coerceAtLeast(1f)
 
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
