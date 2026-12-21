@@ -13,6 +13,7 @@
 
 import json
 import subprocess
+import time
 
 BASE = "https://open-global.vdsentnet.com"
 
@@ -51,12 +52,21 @@ def main():
     print("REACH", reach.returncode, (reach.stdout or "").strip(), (reach.stderr or "").strip()[:160])
 
     body = json.dumps({"appId": app_id, "clientSecret": secret})
-    tok_raw = curl(["-X", "POST", BASE + "/api/auth/token",
-                    "-w", "\nSTATUS=%{http_code}",
-                    "-H", "Content-Type: application/json",
-                    "-A", "Mozilla/5.0 (Linux; Android 15) FurchannelWear/diag",
-                    "-H", "Accept: application/json", "-d", body])
-    print("TOKEN_RAW", tok_raw[:400].replace("\n", " "))
+    # 网关是 Cloudflare，偶发 5xx（522 上游连接超时）。重试几次，别把偶发当成失败。
+    tok_raw = ""
+    for attempt in range(1, 6):
+        tok_raw = curl(["-X", "POST", BASE + "/api/auth/token",
+                        "-w", "\nSTATUS=%{http_code}",
+                        "--http1.1", "--max-time", "40",
+                        "-H", "Content-Type: application/json",
+                        "-H", "Accept: application/json",
+                        "-A", "Mozilla/5.0 (Linux; Android 15) FurchannelWear/diag",
+                        "-d", body])
+        code = tok_raw.rsplit("STATUS=", 1)[-1].strip() if "STATUS=" in tok_raw else "?"
+        print("TOKEN_TRY", attempt, "status", code, "len", len(tok_raw))
+        if code == "200":
+            break
+        time.sleep(3)
     try:
         t = json.loads(tok_raw)
     except Exception:
