@@ -86,7 +86,7 @@ fun WearSettings(
             item { SectionLabel("关于") }
             item {
                 RowCard(
-                    "兽名片 手表版",
+                    "FrCard · 兽频道腕上版",
                     "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
                 )
             }

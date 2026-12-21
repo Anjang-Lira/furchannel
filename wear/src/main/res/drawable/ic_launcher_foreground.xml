@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  应用图标前景（108dp 画布，内容收在中心 66dp 安全区内）：
-  只有一个「卡片」符号 —— 直角方框 + 两行文字线，就是信息流里的一张卡。
-  四角都留出空白，不撑满画布；整张图是单层白色，
-  所以同一份文件也直接作为 monochrome 图层，让系统主题图标整体重着色。
+  FrCard 图标前景（108dp 画布，内容收在中心 66dp 圆内）。
+
+  图形语言：卡片里扣一个爪印。
+  - 卡片 = 这个 App 的本体（随身名片）
+  - 爪印 = 兽频道的「击爪」，也是圈里最好认的符号
+  爪印是透明挖空而不是画成另一个颜色：自适应图标的前景层叠在背景上，
+  挖空处直接露出背景色，换背景就等于换洞口颜色；
+  monochrome 层取 alpha 通道，同一份文件被系统重着色也是对的。
+
+  爪印比例按真爪来：中间两趾高、外侧两趾低一档且小一圈，
+  掌垫是压扁的椭圆 —— 四趾排成一排的圆点会看成「虎钳」，不像爪。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -11,22 +18,31 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 卡片外框：直角 -->
+    <!-- 白色圆角卡片：48 x 40，四角 7 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,34 h34 a7,7 0 0 1 7,7 v26 a7,7 0 0 1 -7,7 h-34
+            a7,7 0 0 1 -7,-7 v-26 a7,7 0 0 1 7,-7 z" />
+
+    <!-- 外侧两趾：更低更外、小一圈，撑出爪的「拱」 -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M31,31 h46 v46 h-46 z"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineJoin="miter"
-        android:strokeWidth="4.5" />
-
-    <!-- 第一行：粗一点，代表标题 -->
+        android:pathData="M37.1,51 a2.7,3.5 0 1 1 5.4,0 a2.7,3.5 0 1 1 -5.4,0 z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M41,44 h26 v5 h-26 z" />
+        android:fillColor="#00000000"
+        android:pathData="M65.5,51 a2.7,3.5 0 1 1 5.4,0 a2.7,3.5 0 1 1 -5.4,0 z" />
 
-    <!-- 第二行：短一点，代表正文 -->
+    <!-- 中间两趾：竖椭圆，像趾不像点 -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M41,57 h18 v4 h-18 z" />
+        android:fillColor="#00000000"
+        android:pathData="M45.5,47.5 a3,3.7 0 1 1 6,0 a3,3.7 0 1 1 -6,0 z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M56.5,47.5 a3,3.7 0 1 1 6,0 a3,3.7 0 1 1 -6,0 z" />
+
+    <!-- 掌垫：宽而扁 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M45.2,61 a8.8,4.7 0 1 1 17.6,0 a8.8,4.7 0 1 1 -17.6,0 z" />
 
 </vector>

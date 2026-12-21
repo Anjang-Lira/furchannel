@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">兽名片</string>
+    <string name="app_name">FrCard</string>
     <string name="wear_hint">手表端只读：今天、详情、设置。登录与发帖仍在手机版完成。</string>
 </resources>
