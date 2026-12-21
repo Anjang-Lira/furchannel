@@ -1,152 +1,132 @@
 """
-接口探测脚本（只在 CI 里跑）。
+接口探测（只在 CI 里跑）。
 
-本地 curl 拿不到开放平台数据：它背后是别人的站点，裸请求会返回一段 JS 挑战页。
-但 CI 里有仓库 Secret，可以换到令牌，于是能直接看到真实响应。
+本地 curl 拿不到开放平台数据：网关是 Cloudflare，偶发 522，而且裸请求会被反爬挡住。
+CI 里有仓库 Secret，能换到令牌，于是直接看真实响应。
 
-只打印结构信息，不打印令牌本身：
-  - 根字段
-  - 每条用户对象的全部字段名
-  - 疑似头像字段的原值
-  - 该图片带站点头 / 裸请求两种方式下的 HTTP 状态
+只打印结构，不打印令牌：
+  - 热门列表每条对象的字段（已知：没有任何头像字段）
+  - /users/{name} 详情里每个字段的值（找头像到底藏在哪）
+  - 找到的图片地址在「带站点头 / 裸请求」两种方式下的状态
 """
 
 import json
+import os
 import subprocess
 import time
 
 BASE = "https://open-global.vdsentnet.com"
+UA = "Mozilla/5.0 (Linux; Android 15) FurchannelWear/diag"
 
 
 def curl(args):
     r = subprocess.run(["curl", "-sS"] + args, capture_output=True, text=True)
     if r.returncode != 0:
-        print("CURL_ERR", r.returncode, (r.stderr or "").strip()[:200])
+        print("CURL_ERR", r.returncode, (r.stderr or "").strip()[:160])
     return r.stdout
 
 
 def status(url, referer=None):
-    args = ["-o", "/dev/null", "-w", "%{http_code} %{content_type}", "-L", "--max-time", "30",
-            "-A", "Mozilla/5.0 (Linux; Android 15) FurchannelWear/diag", url]
+    args = ["-o", "/dev/null", "-w", "%{http_code} %{content_type} %{size_download}",
+            "-L", "--max-time", "30", "-A", UA]
     if referer:
         args = ["-H", "Referer: " + referer] + args
-    out = subprocess.run(["curl", "-s"] + args, capture_output=True, text=True).stdout
+    out = subprocess.run(["curl", "-s"] + args + [url], capture_output=True, text=True).stdout
     return out.strip() or "no-response"
 
 
-def main():
-    import os
+def dump(obj, tag, depth=0):
+    """把一层对象的字段全打出来，值截断 220"""
+    if not isinstance(obj, dict):
+        print(tag, json.dumps(obj, ensure_ascii=False)[:220])
+        return
+    for k, v in obj.items():
+        s = json.dumps(v, ensure_ascii=False)
+        print(tag, k, "=", s[:220])
+
+
+def token():
     app_id = os.environ.get("VDP_APP_ID", "")
     secret = os.environ.get("VDP_APP_SECRET", "")
     print("APP_ID_SET", bool(app_id), "SECRET_SET", bool(secret))
     if not (app_id and secret):
-        print("NO_CREDENTIALS")
-        return
-
-    # 先确认这台机器能不能连到这个域名，连不上后面全是空
-    reach = subprocess.run(
-        ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code} %{remote_ip} %{time_total}",
-         "-L", "--max-time", "25",
-         "-A", "Mozilla/5.0 (Linux; Android 15) FurchannelWear/diag",
-         BASE + "/"], capture_output=True, text=True)
-    print("REACH", reach.returncode, (reach.stdout or "").strip(), (reach.stderr or "").strip()[:160])
-
+        return ""
     body = json.dumps({"appId": app_id, "clientSecret": secret})
-    # 网关是 Cloudflare，偶发 5xx（522 上游连接超时）。重试几次，别把偶发当成失败。
-    tok_raw = ""
-    for attempt in range(1, 6):
-        tok_raw = curl(["-X", "POST", BASE + "/api/auth/token",
-                        "-w", "\nSTATUS=%{http_code}",
-                        "--http1.1", "--max-time", "40",
-                        "-H", "Content-Type: application/json",
-                        "-H", "Accept: application/json",
-                        "-A", "Mozilla/5.0 (Linux; Android 15) FurchannelWear/diag",
-                        "-d", body])
-        code = tok_raw.rsplit("STATUS=", 1)[-1].strip() if "STATUS=" in tok_raw else "?"
-        print("TOKEN_TRY", attempt, "status", code, "len", len(tok_raw))
+    for attempt in range(1, 7):
+        raw = curl(["-X", "POST", BASE + "/api/auth/token", "-w", "\nSTATUS=%{http_code}",
+                    "--http1.1", "--max-time", "40", "-H", "Content-Type: application/json",
+                    "-H", "Accept: application/json", "-A", UA, "-d", body])
+        code = raw.rsplit("STATUS=", 1)[-1].strip() if "STATUS=" in raw else "?"
+        print("TOKEN_TRY", attempt, "status", code)
         if code == "200":
-            break
+            d = json.loads(raw.split("\nSTATUS=")[0])
+            t = d.get("accessToken") or d.get("token") or d.get("apiKey") or ""
+            print("TOKEN_OK", bool(t), "LEN", len(t))
+            return t
         time.sleep(3)
-    # 令牌响应尾部被我们加了 STATUS= 行，剥掉再解析
-    tok_body = tok_raw.split("\nSTATUS=")[0].strip()
-    try:
-        t = json.loads(tok_body)
-    except Exception:
-        print("TOKEN_JSON_FAIL", tok_raw[:200])
-        return
-    print("TOKEN_FIELDS", sorted(t.keys()))
-    token = t.get("accessToken") or t.get("token") or t.get("apiKey") or ""
-    print("TOKEN_OK", bool(token), "LEN", len(token))
-    if not token:
-        print("TOKEN_BODY", json.dumps(t, ensure_ascii=False)[:300])
-        return
+    return ""
 
-    raw = curl([BASE + "/api/proxy/furtv/popular?limit=3", "-H", "X-Api-Key: " + token])
-    print("POP_LEN", len(raw))
-    try:
-        d = json.loads(raw)
-    except Exception:
-        print("POP_JSON_FAIL", raw[:300])
+
+def main():
+    t = token()
+    if not t:
         return
+    hdr = ["-H", "X-Api-Key: " + t, "-A", UA, "-H", "Accept: application/json"]
 
-    print("ROOT", sorted(d.keys()) if isinstance(d, dict) else type(d).__name__)
-    users = d.get("users") if isinstance(d, dict) else None
-    if not isinstance(users, list):
-        for k in ("data", "list", "items", "result"):
-            v = d.get(k) if isinstance(d, dict) else None
-            if isinstance(v, list):
-                users = v
-                print("USERS_UNDER", k)
-                break
-            if isinstance(v, dict) and isinstance(v.get("users"), list):
-                users = v["users"]
-                print("USERS_UNDER", k + ".users")
-                break
-    users = users or []
-    print("USERS_N", len(users))
-    if not users:
-        print("POP_BODY", json.dumps(d, ensure_ascii=False)[:500])
+    raw = curl([BASE + "/api/proxy/furtv/popular?limit=2"] + hdr)
+    d = json.loads(raw)
+    users = d.get("users") or []
+    print("POP_N", len(users))
+    if users:
+        print("POP_ITEM_KEYS", sorted(users[0].keys()))
+
+    name = (users[0].get("username") if users else "") or ""
+    if not name:
         return
+    print("TARGET", name)
 
-    first = users[0]
-    print("USER_KEYS", sorted(first.keys()) if isinstance(first, dict) else type(first).__name__)
-    if not isinstance(first, dict):
-        print("USER_RAW", json.dumps(first, ensure_ascii=False)[:200])
-        return
+    raw2 = curl([BASE + "/api/proxy/furtv/users/" + name] + hdr)
+    d2 = json.loads(raw2)
+    u = d2.get("user") or {}
+    print("DETAIL_FIELDS")
+    dump(u, "  U")
 
-    pics = []
-    for k, v in first.items():
-        s = json.dumps(v, ensure_ascii=False)
-        low = k.lower()
-        hit = any(w in low for w in ("avatar", "head", "img", "image", "photo", "pic", "portrait", "icon"))
-        if hit or "http" in s or s.startswith('"/'):
-            print("FIELD", k, "=", s[:200])
-            if hit and isinstance(v, str) and v.strip():
-                pics.append(v.strip())
+    ch = (u.get("characters") or [{}])[0]
+    print("CHARACTER0_FIELDS")
+    dump(ch, "  C")
 
-    for p in pics[:3]:
-        url = p if p.startswith("http") else ("https://fursuit.tv" + p if p.startswith("/") else "https://fursuit.tv/" + p)
-        print("PIC", url[:120])
+    fi = (u.get("fursuit_images") or [{}])[0]
+    print("FURSUIT_IMAGE0_FIELDS")
+    dump(fi, "  I")
+
+    # 找一切像图片地址的字符串，实测能不能取
+    found = []
+
+    def walk(o, path=""):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                walk(v, path + "." + k)
+        elif isinstance(o, list):
+            for i, v in enumerate(o[:3]):
+                walk(v, path + "[" + str(i) + "]")
+        elif isinstance(o, str):
+            low = path.lower()
+            pic = any(w in low for w in ("avatar", "head", "image", "img", "photo", "pic", "thumb", "banner", "portrait", "icon"))
+            if (pic or o.startswith("http") or o.startswith("/")) and len(o) < 300 and ("." in o):
+                found.append((path, o))
+
+    walk(u)
+    seen = set()
+    for path, val in found[:8]:
+        if val in seen:
+            continue
+        seen.add(val)
+        url = val if val.startswith("http") else ("https://fursuit.tv" + val if val.startswith("/") else None)
+        if not url:
+            continue
+        print("PIC", path, url[:110])
         print("  WITH_REFERER", status(url, "https://fursuit.tv/"))
         print("  BARE        ", status(url))
-
-    # 详情端点候选：拿头像最可能是这里
-    name = first.get("username") or ""
-    if name:
-        for path in ("/api/proxy/furtv/user/", "/api/proxy/furtv/users/", "/api/proxy/furtv/profile/"):
-            out = curl([BASE + path + name, "-H", "X-Api-Key: " + token])
-            tag = path.rsplit("/", 2)[-2]
-            print("DETAIL", tag, "LEN", len(out), "HEAD", out[:160].replace("\n", " "))
-            try:
-                dd = json.loads(out)
-                u = dd.get("user") or (dd.get("data") or {}).get("user") if isinstance(dd, dict) else None
-                if isinstance(u, dict):
-                    print("  DETAIL_KEYS", sorted(u.keys()))
-                    for k, v in u.items():
-                        if any(w in k.lower() for w in ("avatar", "head", "image", "portrait")):
-                            print("  DETAIL_FIELD", k, "=", json.dumps(v, ensure_ascii=False)[:160])
-            except Exception:
-                pass
 
 
 if __name__ == "__main__":
