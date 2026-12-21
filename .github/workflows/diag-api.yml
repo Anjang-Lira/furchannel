@@ -1,0 +1,22 @@
+name: api-diag
+
+# 只为看清开放平台到底返回什么字段（头像那件事）。
+# 用仓库 Secret 换令牌，只打印结构，不打印令牌本身。
+on:
+  push:
+    paths:
+      - "tools/diag_api.py"
+      - ".github/workflows/diag-api.yml"
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Probe popular + detail
+        env:
+          VDP_APP_ID: ${{ secrets.VDP_APP_ID }}
+          VDP_APP_SECRET: ${{ secrets.VDP_APP_SECRET }}
+        run: python3 tools/diag_api.py
