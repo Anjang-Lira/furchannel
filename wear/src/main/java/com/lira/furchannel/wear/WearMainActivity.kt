@@ -108,7 +108,6 @@ class WearMainActivity : ComponentActivity() {
                         if (top == null) {
                             // 一级页：官方 HorizontalPager 翻页，页码点由 PagerScaffold 画在圆屏底部
                             WearHomePager(
-                                current = tab,
                                 onSettle = { tab = it },
                             ) { index ->
                                 when (WearTab.entries.getOrNull(index) ?: WearTab.Today) {

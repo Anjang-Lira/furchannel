@@ -33,13 +33,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.pager.HorizontalPager
+import androidx.wear.compose.foundation.pager.PagerDefaults
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.AnimatedPage
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.HorizontalPagerScaffold
-import androidx.wear.compose.material3.PagerScaffoldDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.TimeText
 import kotlinx.coroutines.launch
@@ -77,11 +77,12 @@ fun WearApp(content: @Composable () -> Unit) {
  */
 @Composable
 fun WearHomePager(
-    current: Int,
     onSettle: (Int) -> Unit,
     page: @Composable (Int) -> Unit,
 ) {
-    val pagerState = rememberPagerState(initialPage = current, pageCount = { 4 })
+    // 页码只有 pager 自己是真相。外部再传一个 initialPage 回来，等于给「谁说了算」
+    // 留了第二个入口，滑到一半被重建就会落到别的页上。
+    val pagerState = rememberPagerState(pageCount = { 4 })
     val scope = rememberCoroutineScope()
 
     // 只做单向：pager 停稳后把页码告诉上层。
@@ -118,7 +119,9 @@ fun WearHomePager(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
+                // 一次手势最多翻一页：手机/桌面预览时表盘只有 204dp 宽，
+                // 一指划过去的速度换算成「页/秒」会大到一次跨三页 —— 想去聚会直接落在我的
+                flingBehavior = PagerDefaults.snapFlingBehavior(state = pagerState, maxFlingPages = 1),
             ) { index ->
                 AnimatedPage(pageIndex = index, pagerState = pagerState) {
                     page(index)
@@ -202,10 +205,12 @@ fun WearScreen(
 /**
  * 页面内容的安全区。
  *
- * 顶部 26dp 是给顶部那条时间留的位，再小第一张卡就会钻到圆的上弧被裁掉；
- * 底部 16dp 只留最后一张卡露出圆角，不再给已经存在的页码点重复让位。
+ * 圆盘直径 204dp，卡片只要宽度超过「圆在这个高度上的弦长」，四角就会被弧切掉。
+ * 左右各 18dp 时可用宽度 168dp，纵向到 ±52dp 都还在弦内 —— 和 Wear 官方建议的
+ * 192dp 内容区一个量级。顶部 34dp 是给时间条让的位（之前 26 太小，第一行会被 12:21 压住），
+ * 底部 20dp 让最后一张卡完整露出圆角。
  */
-val WearInsets: PaddingValues = PaddingValues(start = 10.dp, top = 26.dp, end = 10.dp, bottom = 16.dp)
+val WearInsets: PaddingValues = PaddingValues(start = 18.dp, top = 34.dp, end = 18.dp, bottom = 20.dp)
 
 /**
  * 圆盘右弧上的滚动指示器。
