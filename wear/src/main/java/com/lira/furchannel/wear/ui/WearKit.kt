@@ -159,7 +159,7 @@ fun WearAvatar(url: String?, size: Dp) {
                 model = ImageRequest.Builder(ctx)
                     .data(abs)
                     .size((size.value * 3).toInt().coerceAtLeast(72))
-                    .httpHeaders(mediaHeaders)
+                    .headers(mediaHeaders)
                     .crossfade(false)
                     .build(),
                 contentDescription = null,
@@ -207,7 +207,7 @@ fun WearImage(url: String, height: Dp, modifier: Modifier = Modifier) {
                 model = ImageRequest.Builder(ctx)
                     .data(abs)
                     .size(360)
-                    .httpHeaders(mediaHeaders)
+                    .headers(mediaHeaders)
                     .crossfade(false)
                     .build(),
                 contentDescription = null,
