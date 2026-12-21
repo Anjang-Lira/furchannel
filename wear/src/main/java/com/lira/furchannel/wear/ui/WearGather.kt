@@ -24,6 +24,19 @@ import com.lira.furchannel.data.Vdp
 import java.time.YearMonth
 
 /**
+ * 聚会数据的进程内缓存。
+ *
+ * 一级页放在 HorizontalPager 里，切到别的页这一页就会被销毁；没有缓存的话
+ * 每次回来都要重新拉三个月、列表在加载态和内容之间来回切 —— 用户看到的就是「疯狂跳页」。
+ * 缓存只活在进程里，不落盘，杀进程即失效。
+ */
+private object GatherCache {
+    var year: Int = -1
+    var months: List<Int> = listOf(-1, 0, 1)
+    var list: List<Gathering> = emptyList()
+}
+
+/**
  * 聚会：走 VDS 开放平台的月度场次表。
  *
  * 手表不该一次拉全年十二个月：每个月的请求都要唤醒网络芯片。
@@ -32,13 +45,20 @@ import java.time.YearMonth
 @Composable
 fun WearGather(vdp: Vdp) {
     val now = remember { YearMonth.now() }
-    var months by remember { mutableStateOf(listOf(-1, 0, 1)) }
-    var list by remember { mutableStateOf<List<Gathering>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    var months by remember { mutableStateOf(GatherCache.months) }
+    var list by remember { mutableStateOf(GatherCache.list) }
+    var loading by remember { mutableStateOf(GatherCache.list.isEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<Gathering?>(null) }
 
     LaunchedEffect(months) {
+        // 命中缓存就不发请求，也不闪加载态
+        if (GatherCache.year == now.year && GatherCache.months == months && GatherCache.list.isNotEmpty()) {
+            list = GatherCache.list
+            error = null
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         error = null
         runCatching {
@@ -50,6 +70,9 @@ fun WearGather(vdp: Vdp) {
             out.sortedBy { it.eventDate.orEmpty() }
         }.onSuccess {
             list = it
+            GatherCache.year = now.year
+            GatherCache.months = months
+            GatherCache.list = it
             loading = false
         }.onFailure {
             error = it.message ?: "取不到聚会表"
@@ -61,12 +84,13 @@ fun WearGather(vdp: Vdp) {
         loading && list.isEmpty() -> WearHint("正在取聚会…")
         error != null && list.isEmpty() -> WearHint(error ?: "加载失败") { months = months.toList() }
         else -> {
-            val state = rememberScalingLazyListState()
+            val state = rememberScalingLazyListState(0, 0)
             WearScreen(state = state) { padding ->
                 ScalingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = state,
                     contentPadding = padding,
+            autoCentering = null,
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
                 ) {
                     item {
@@ -115,12 +139,13 @@ private fun GatheringSheet(g: Gathering, onClose: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        val state = rememberScalingLazyListState()
+        val state = rememberScalingLazyListState(0, 0)
         WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
+            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item { PageTop("聚会", onClose) }

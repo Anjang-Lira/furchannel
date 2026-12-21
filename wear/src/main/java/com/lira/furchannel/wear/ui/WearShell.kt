@@ -72,13 +72,14 @@ fun WearHomePager(
     val pagerState = rememberPagerState(initialPage = current, pageCount = { 4 })
     val scope = rememberCoroutineScope()
 
-    // 外部（比如从「我的」里退回来）要求跳到某页
-    LaunchedEffect(current) {
-        if (pagerState.currentPage != current) pagerState.animateScrollToPage(current)
-    }
-    // 用户横滑停了，把当前页回传给上层，tab 状态以 pager 为准
-    LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage != current) onSettle(pagerState.currentPage)
+    // 只做单向：pager 停稳后把页码告诉上层。
+    // 之前是双向的（上层改 current 又反过来 animateScrollToPage），滑动过程中
+    // currentPage 还没停稳就被回写、又被 animate 打断，表现就是「疯狂跳页」。
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }
+            .collect { (page, scrolling) ->
+                if (!scrolling) onSettle(page)
+            }
     }
 
     Box(

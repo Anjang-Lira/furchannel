@@ -67,12 +67,13 @@ fun WearToday(
         error != null && posts.isEmpty() -> WearHint(error ?: "加载失败") { tick++ }
         posts.isEmpty() -> WearHint("今天还没有人发动态") { tick++ }
         else -> {
-            val listState = rememberScalingLazyListState()
+            val listState = rememberScalingLazyListState(0, 0)
             WearScreen(state = listState) { padding ->
                 ScalingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
                     contentPadding = padding,
+            autoCentering = null,
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
                 ) {
                 item { WearPageTitle("今天") }

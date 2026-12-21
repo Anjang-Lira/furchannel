@@ -66,12 +66,13 @@ fun WearSocial(
         loading = false
     }
 
-    val state = rememberScalingLazyListState()
+    val state = rememberScalingLazyListState(0, 0)
     WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
+            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item { PageTop(if (unread > 0) "社交 · $unread" else "社交", onBack) }

@@ -73,13 +73,14 @@ fun WearHeat(api: FurApi, username: String?, onBack: () -> Unit) {
 
     val total = days.values.sum()
     val today = LocalDate.now()
-    val state = rememberScalingLazyListState()
+    val state = rememberScalingLazyListState(0, 0)
 
     WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
+            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item { PageTop("发帖节奏", onBack) }

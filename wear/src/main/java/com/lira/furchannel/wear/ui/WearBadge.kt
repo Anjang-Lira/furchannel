@@ -61,13 +61,14 @@ fun qrBitmap(text: String, sizePx: Int = 512): Bitmap {
 fun WearBadge(me: Profile, onBack: (() -> Unit)? = null) {
     val link = remember(me.username) { profileLink(me.username) }
     val qr = remember(link) { runCatching { qrBitmap(link) }.getOrNull() }
-    val state = rememberScalingLazyListState()
+    val state = rememberScalingLazyListState(0, 0)
 
     WearScreen(state = state) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
+            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item { PageTop("我的名片", onBack) }

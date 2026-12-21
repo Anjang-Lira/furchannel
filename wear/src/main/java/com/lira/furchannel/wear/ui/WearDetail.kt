@@ -32,12 +32,13 @@ import com.lira.furchannel.data.TodayPost
  */
 @Composable
 fun WearDetail(post: TodayPost, onBack: () -> Unit) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(0, 0)
     WearScreen(state = listState) { padding ->
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = padding,
+            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
         ) {
             item {
