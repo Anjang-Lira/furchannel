@@ -425,6 +425,51 @@ fun PageTop(title: String, onBack: (() -> Unit)? = null) {
     }
 }
 
+/**
+ * 名片快捷入口。
+ *
+ * 手表上没有「头像点开个人中心」这种习惯路径，名片又是个高频功能（要扫码给对面看），
+ * 所以直接做成首页第一张卡：头像 + 名字 + 右侧「名片」胶囊，一眼能认、一下能开。
+ * 未登录时头像位是默认渐变、副标题写「登录后生成」，点进去就是登录页。
+ */
+@Composable
+fun BadgeEntry(p: com.lira.furchannel.data.Profile?, onClick: () -> Unit) {
+    WearTile(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WearAvatar(p?.avatar, 28.dp)
+            Spacer(Modifier.width(WearSpace.l))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    p?.displayName?.takeIf { it.isNotBlank() } ?: "我的名片",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (p == null) "登录后生成" else "扫码 · 分享 · 收藏",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(WearSpace.s))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(WearRadius.pill))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = WearSpace.m, vertical = 3.dp),
+            ) {
+                Text(
+                    "名片",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 /** 用户行：头像 + 名字 + 一行元信息。列表里重复出现二十次的组件 */
 @Composable
 fun WearUserRow(p: com.lira.furchannel.data.Profile, onClick: () -> Unit) {

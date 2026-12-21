@@ -163,8 +163,6 @@ fun WearHomePager(
 fun WearScreen(
     state: ScalingLazyListState,
     modifier: Modifier = Modifier,
-    /** 列表已经在顶部时再往下拉一次要做什么（默认主页用来掀开个人卡片） */
-    pullDownTo: (() -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -218,81 +216,6 @@ fun WearScreen(
             },
     ) {
         content(WearInsets)
-
-        // 顶部继续下滑 = 把回弹动作变成一个入口：
-        // 只在「第一项 + 已经顶到头」时认，手指再往下走 40dp 就掀开个人卡片。
-        // 用 Initial pass 观察但不 consume，所以列表回弹、卡片点击都不受影响。
-        if (pullDownTo != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(state, pullDownTo) {
-                        val threshold = 40.dp.toPx()
-                        var startY = 0f
-                        var fired = false
-                        awaitPointerEventScope {
-                            while (true) {
-                                val e = awaitPointerEvent(PointerEventPass.Initial)
-                                val c = e.changes.firstOrNull() ?: continue
-                                when (e.type) {
-                                    PointerEventType.Press -> {
-                                        startY = c.position.y
-                                        fired = false
-                                    }
-
-                                    PointerEventType.Move -> if (!fired) {
-                                        val atTop = state.centerItemIndex == 0 &&
-                                            state.centerItemScrollOffset <= 0
-                                        if (atTop && c.position.y - startY > threshold) {
-                                            fired = true
-                                            view.performHapticFeedback(
-                                                HapticFeedbackConstants.LONG_PRESS,
-                                            )
-                                            pullDownTo()
-                                        }
-                                    }
-
-                                    else -> {}
-                                }
-                            }
-                        }
-                    },
-            )
-        }
-
-        // 一键回顶：离开第一项才出现。用 scrollToItem 不用 animate —— 长列表从底滚回来要好几秒。
-        if (state.centerItemIndex > 0) {
-            val scope = rememberCoroutineScope()
-            val arrow = MaterialTheme.colorScheme.primary
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 44.dp)
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        scope.launch { runCatching { state.scrollToItem(0) } }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.size(16.dp)) {
-                    val st = 2.dp.toPx()
-                    val cx = size.width / 2f
-                    drawLine(arrow, Offset(cx, size.height), Offset(cx, size.height * 0.18f), st, StrokeCap.Round)
-                    drawLine(
-                        arrow, Offset(size.width * 0.16f, size.height * 0.46f),
-                        Offset(cx, size.height * 0.14f), st, StrokeCap.Round,
-                    )
-                    drawLine(
-                        arrow, Offset(size.width * 0.84f, size.height * 0.46f),
-                        Offset(cx, size.height * 0.14f), st, StrokeCap.Round,
-                    )
-                }
-            }
-        }
-
         // 画在最上层：不吃点击，只在自己那圈轨道上描一段弧
         ArcScrollIndicator(state)
     }

@@ -116,7 +116,8 @@ class WearMainActivity : ComponentActivity() {
                                         onOpen = { push(Over.Post(it)) },
                                         onRandom = { push(Over.Random) },
                                         onCompose = { push(Over.Compose) },
-                                        onPullDownBadge = {
+                                        me = me,
+                                        onOpenBadge = {
                                             if (me == null) push(Over.Login)
                                             else push(Over.Badge)
                                         },

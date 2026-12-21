@@ -40,8 +40,9 @@ fun WearToday(
     onOpen: (TodayPost) -> Unit,
     onRandom: () -> Unit,
     onCompose: () -> Unit,
-    /** 列表已在顶部时继续下滑：掀开个人卡片 */
-    onPullDownBadge: () -> Unit = {},
+    /** 自己的资料；名片入口用它显示头像和名字，null 表示还没登录 */
+    me: com.lira.furchannel.data.Profile? = null,
+    onOpenBadge: () -> Unit = {},
 ) {
     var posts by remember { mutableStateOf<List<TodayPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -70,7 +71,7 @@ fun WearToday(
         posts.isEmpty() -> WearHint("今天还没有人发动态") { tick++ }
         else -> {
             val listState = rememberScalingLazyListState(0, 0)
-            WearScreen(state = listState, pullDownTo = onPullDownBadge) { padding ->
+            WearScreen(state = listState) { padding ->
                 ScalingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
@@ -79,6 +80,7 @@ fun WearToday(
                     verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
                 ) {
                 item { WearPageTitle("今天") }
+                    item { BadgeEntry(me, onOpenBadge) }
                     if (offline) {
                         item { OfflineNote() }
                     }
