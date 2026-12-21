@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 造型参照 Google「My Pixel Watch」Companion 应用最新图标：
-     蓝色渐变表带 + 深色表盘 + 淡紫/白圆头指针。
-     按 Material 3 Expressive 图标规范重绘为矢量（白圆底、同色相微渐变、圆润曲率） -->
+<!-- 造型参照 Google「My Pixel Watch」Companion 应用图标：蓝渐变表带 + 深色表盘 + 淡紫/白圆头指针。
+     层级自下而上：表带 → 表壳 → 表盘 → 指针；表带端头收在表壳圆内，不进入表盘区域 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -9,10 +8,10 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <path android:pathData="M47,24 h14 a9,9 0 0 1 9,9 v4 a9,9 0 0 1 -9,9 h-14 a9,9 0 0 1 -9,-9 v-4 a9,9 0 0 1 9,-9 z M47,62 h14 a9,9 0 0 1 9,9 v4 a9,9 0 0 1 -9,9 h-14 a9,9 0 0 1 -9,-9 v-4 a9,9 0 0 1 9,-9 z">
+    <path android:pathData="M40,40 L40,31 A7,7 0 0 1 47,24 L61,24 A7,7 0 0 1 68,31 L68,40 z M40,68 L40,77 A7,7 0 0 0 47,84 L61,84 A7,7 0 0 0 68,77 L68,68 z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="38" android:startY="24"
-                android:endX="70" android:endY="84"
+            <gradient android:type="linear" android:startX="40" android:startY="24"
+                android:endX="68" android:endY="84"
                 android:startColor="#5E96FF" android:centerColor="#3C74F0" android:endColor="#2A5AD8" />
         </aapt:attr>
     </path>
@@ -33,8 +32,6 @@
         </aapt:attr>
     </path>
 
-    <path android:pathData="M54,54 L45.94,48.97"
-        android:strokeColor="#B39CFF" android:strokeWidth="4.6" android:strokeLineCap="round" />
-    <path android:pathData="M54,54 L63.33,46.45"
-        android:strokeColor="#FFFFFF" android:strokeWidth="3.2" android:strokeLineCap="round" />
+    <path android:pathData="M55.27,51.96 L45.94,46.13 A2.4,2.4 0 0 0 43.4,50.21 L52.73,56.04 A2.4,2.4 0 0 0 55.27,51.96 z" android:fillColor="#B39CFF" />
+    <path android:pathData="M55.07,55.32 L65.56,46.82 A1.7,1.7 0 0 0 63.42,44.18 L52.93,52.68 A1.7,1.7 0 0 0 55.07,55.32 z" android:fillColor="#FFFFFF" />
 </vector>
