@@ -151,8 +151,12 @@ def site_probe(name, t):
                 if isinstance(u, dict):
                     print("  KEYS", sorted(u.keys())[:40])
                     for k, v in u.items():
-                        if any(w in k.lower() for w in ("avatar", "head", "image", "img", "photo", "poster")):
+                        if any(w in k.lower() for w in ("avatar", "head", "image", "img", "photo", "poster", "banner")):
                             print("  PICFIELD", k, "=", json.dumps(v, ensure_ascii=False)[:200])
+                    av = u.get("avatar_url")
+                    if isinstance(av, str) and av.startswith("http"):
+                        print("  AVATAR_STATUS_WITH_REFERER", status(av, "https://fursuit.tv/"))
+                        print("  AVATAR_STATUS_BARE        ", status(av))
             except Exception as e:
                 print("  PARSE_FAIL", e)
         else:

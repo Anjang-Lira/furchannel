@@ -73,6 +73,15 @@ class Vdp(private val ctx: Context) {
     @Volatile
     private var tokenExpireAt: Long = 0L
 
+    /** 站点本体用：和开放平台不同的域名，单独一份，超时短一点别拖住首屏 */
+    private val siteHttp: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(24, TimeUnit.SECONDS)
+            .build()
+    }
+
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -327,35 +336,62 @@ class Vdp(private val ctx: Context) {
         filled
     }
 
-    /** 首屏那几个人头像为空时，逐个查一次详情补上（上限 6 个，避免一次甩十几个请求） */
+    /**
+     * 首屏那几个人头像为空时，去站点本体补一次。
+     *
+     * 关键发现（CI 实测）：开放平台的 popular / users 两个接口都**裁掉了所有图片字段** ——
+     * 用户对象里只有 nickname、fursuit_species 这些文本，`fursuit_images` 甚至只剩 caption/order。
+     * 头像 `avatar_url`、封面 `page_banner`、图集 `fursuit_images[].url` 只存在于站点本体
+     * `https://api.fursuit.tv/api/users/{username}`（匿名 200），所以这里绕开代理直连站点。
+     */
     private suspend fun fillAvatars(list: List<Profile>, max: Int): List<Profile> {
         val missing = list.filter { it.avatar.isNullOrBlank() && it.username.isNotBlank() }
         if (missing.isEmpty()) return list
 
-        val got = HashMap<String, String>()
+        val got = HashMap<String, Profile>()
         var probed = false
         missing.take(max).forEach { p ->
-            val url = runCatching { userAvatar(p.username) }.getOrElse {
-                AvatarDiag.add("detail " + p.username + " 失败 " + (it.message ?: ""))
-                null
-            }
-            if (url.isNullOrBlank()) return@forEach
-            got[p.username] = url
+            val full = siteProfile(p.username) ?: return@forEach
+            got[p.username] = full
             if (!probed) {
                 probed = true
-                AvatarDiag.recordProbe(url, probeImage(url))
+                full.avatar?.let { AvatarDiag.recordProbe(it, probeImage(it)) }
             }
         }
+        AvatarDiag.add("补头像 " + got.size + "/" + missing.size + "（站点直连）")
         if (got.isEmpty()) return list
-        return list.map { p -> got[p.username]?.let { p.copy(avatar = it) } ?: p }
+        return list.map { p ->
+            val f = got[p.username] ?: return@map p
+            p.copy(
+                avatar = p.avatar?.takeIf { it.isNotBlank() } ?: f.avatar,
+                banner = p.banner ?: f.banner,
+                images = if (p.images.isEmpty()) f.images else p.images,
+            )
+        }
     }
 
-    /** 网页端用户详情，只为拿头像 */
-    suspend fun userAvatar(username: String): String? {
-        val k = java.net.URLEncoder.encode(username, "UTF-8")
-        val root = getSafe("/api/proxy/furtv/user/$k")
-        val u = root["user"].obj() ?: root["data"].obj() ?: root
-        return Parser.profile(u).avatar
+    /** 站点本体资料。代理不给图片，这是唯一能拿到头像的入口 */
+    suspend fun siteProfile(username: String): Profile? = withContext(Dispatchers.IO) {
+        runCatching {
+            val k = java.net.URLEncoder.encode(username, "UTF-8")
+            val req = Request.Builder()
+                .url("https://api.fursuit.tv/api/users/" + k)
+                .header("User-Agent", FurApi.UA)
+                .header("Accept", "application/json")
+                .header("Referer", "https://fursuit.tv/")
+                .get()
+                .build()
+            siteHttp.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) {
+                    AvatarDiag.add("站点 " + username + " -> " + r.code)
+                    return@runCatching null
+                }
+                val body = r.body?.string().orEmpty()
+                Json.parseToJsonElement(body).jsonObject["user"]?.obj()?.let { Parser.profile(it) }
+            }
+        }.onFailure {
+            AvatarDiag.add("站点 " + username + " 异常 " + (it.message ?: it.javaClass.simpleName))
+        }.getOrNull()
     }
 
     /**
