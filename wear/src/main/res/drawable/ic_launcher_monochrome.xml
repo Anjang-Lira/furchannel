@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- monochrome 层：整表实心，表盘上的两根指针用 evenOdd「挖空」，
+     系统上色后是一只实心手表 + 两条透出底色的指针，表盘不会空一块 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
     <path android:fillColor="#000000" android:pathData="M47,24 h14 a9,9 0 0 1 9,9 v4 a9,9 0 0 1 -9,9 h-14 a9,9 0 0 1 -9,-9 v-4 a9,9 0 0 1 9,-9 z M47,62 h14 a9,9 0 0 1 9,9 v4 a9,9 0 0 1 -9,9 h-14 a9,9 0 0 1 -9,-9 v-4 a9,9 0 0 1 9,-9 z" />
-    <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="M33.5,54 a20.5,20.5 0 1 0 41.0,0 a20.5,20.5 0 1 0 -41.0,0 z M37,54 a17,17 0 1 0 34,0 a17,17 0 1 0 -34,0 z" />
-    <path android:strokeColor="#000000" android:strokeWidth="4.6" android:strokeLineCap="round"
-        android:pathData="M54,54 L45.94,48.97" />
-    <path android:strokeColor="#000000" android:strokeWidth="3.2" android:strokeLineCap="round"
-        android:pathData="M54,54 L63.33,46.45" />
+    <path android:fillColor="#000000" android:fillType="evenOdd"
+        android:pathData="M33.5,54 a20.5,20.5 0 1 0 41.0,0 a20.5,20.5 0 1 0 -41.0,0 z M55.27,51.96 L45.94,46.13 A2.4,2.4 0 0 0 43.4,50.21 L52.73,56.04 A2.4,2.4 0 0 0 55.27,51.96 z M55.07,55.32 L65.56,46.82 A1.7,1.7 0 0 0 63.42,44.18 L52.93,52.68 A1.7,1.7 0 0 0 55.07,55.32 z" />
 </vector>
