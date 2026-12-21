@@ -44,6 +44,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import okhttp3.Headers
 import com.lira.furchannel.data.TodayPost
 
 /**
@@ -169,10 +170,10 @@ fun WearAvatar(url: String?, size: Dp) {
     }
 }
 
-/** 站点会看 UA / Referer，裸请求头会被当成爬虫挡掉 */
-private val mediaHeaders = mapOf(
-    "User-Agent" to "Mozilla/5.0 (Linux; Android 15; Pixel Watch 2) FurchannelWear/0.4.8",
-    "Referer" to "https://fursuit.tv/",
+/** 站点会看 UA / Referer，裸请求头容易被当成爬虫挡掉 */
+private val mediaHeaders: Headers = Headers.headersOf(
+    "User-Agent", "Mozilla/5.0 (Linux; Android 15; Pixel Watch 2) FurchannelWear/0.4.8",
+    "Referer", "https://fursuit.tv/",
 )
 
 /** 相对路径补成站点绝对地址；空值和 `None` 一律当没有 */
