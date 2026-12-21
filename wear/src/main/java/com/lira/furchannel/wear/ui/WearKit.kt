@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,16 +159,20 @@ fun WearAvatar(url: String?, size: Dp) {
     ) {
         val abs = absoluteMediaUrl(url)
         if (abs != null) {
+            // 第一次带站点头；被挡（403/防盗链）就自动改用裸请求再试一次，
+            // 两种口径总有一种能过，用户不必知道是哪一种。
+            var bare by remember(abs) { mutableStateOf(false) }
             AsyncImage(
                 model = ImageRequest.Builder(ctx)
                     .data(abs)
                     .size((size.value * 3).toInt().coerceAtLeast(72))
-                    .headers(mediaHeaders)
+                    .apply { if (!bare) headers(mediaHeaders) }
                     .crossfade(false)
                     .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+                onError = { if (!bare) bare = true },
             )
         }
     }
@@ -203,11 +211,12 @@ fun WearImage(url: String, height: Dp, modifier: Modifier = Modifier) {
     ) {
         val abs = absoluteMediaUrl(url)
         if (abs != null) {
+            var bare by remember(abs) { mutableStateOf(false) }
             AsyncImage(
                 model = ImageRequest.Builder(ctx)
                     .data(abs)
                     .size(360)
-                    .headers(mediaHeaders)
+                    .apply { if (!bare) headers(mediaHeaders) }
                     .crossfade(false)
                     .build(),
                 contentDescription = null,

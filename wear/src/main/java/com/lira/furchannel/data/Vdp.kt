@@ -1,6 +1,7 @@
 package com.lira.furchannel.data
 
 import android.content.Context
+import com.lira.furchannel.wear.AvatarDiag
 import com.lira.furchannel.wear.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -305,9 +306,73 @@ class Vdp(private val ctx: Context) {
             }.filter { it.city.isNotBlank() }
     }
 
+    /**
+     * 热门兽兽。
+     *
+     * 这个列表接口一直不给头像（界面上是一个灰圆），说明它要么字段名不同、要么干脆不返回。
+     * 所以取完列表后对**缺头像的前几个人**补一次用户详情，把头像填上；
+     * 沿途把真实字段名 / 原值 / 图片 HTTP 状态记进 AvatarDiag，下次还有问题就能直接看证据。
+     */
     suspend fun popularUsers(limit: Int = 18): List<Profile> = withContext(Dispatchers.IO) {
-        getSafe("/api/proxy/furtv/popular?limit=$limit")["users"].arr()
-            .mapNotNull { it.obj() }.map { Parser.profile(it) }
+        val root = getSafe("/api/proxy/furtv/popular?limit=$limit")
+        val raw = root["users"].arr()
+        if (raw.isEmpty()) {
+            AvatarDiag.add("popular 返回空，根字段 " + root.keys.sorted().joinToString(",").take(200))
+        } else {
+            AvatarDiag.recordUser("popular#1", raw.firstOrNull()?.obj())
+        }
+        val list = raw.mapNotNull { it.obj() }.map { Parser.profile(it) }
+        val filled = fillAvatars(list, 6)
+        AvatarDiag.flush(ctx)
+        filled
+    }
+
+    /** 首屏那几个人头像为空时，逐个查一次详情补上（上限 6 个，避免一次甩十几个请求） */
+    private suspend fun fillAvatars(list: List<Profile>, max: Int): List<Profile> {
+        val missing = list.filter { it.avatar.isNullOrBlank() && it.username.isNotBlank() }
+        if (missing.isEmpty()) return list
+
+        val got = HashMap<String, String>()
+        var probed = false
+        missing.take(max).forEach { p ->
+            val url = runCatching { userAvatar(p.username) }.getOrElse {
+                AvatarDiag.add("detail " + p.username + " 失败 " + (it.message ?: ""))
+                null
+            }
+            if (url.isNullOrBlank()) return@forEach
+            got[p.username] = url
+            if (!probed) {
+                probed = true
+                AvatarDiag.recordProbe(url, probeImage(url))
+            }
+        }
+        if (got.isEmpty()) return list
+        return list.map { p -> got[p.username]?.let { p.copy(avatar = it) } ?: p }
+    }
+
+    /** 网页端用户详情，只为拿头像 */
+    suspend fun userAvatar(username: String): String? {
+        val k = java.net.URLEncoder.encode(username, "UTF-8")
+        val root = getSafe("/api/proxy/furtv/user/$k")
+        val u = root["user"].obj() ?: root["data"].obj() ?: root
+        return Parser.profile(u).avatar
+    }
+
+    /**
+     * 同一张图请求两次：带站点头 / 完全不带。
+     * 一边 200 一边 403 就是防盗链，两边都不行就是地址本身不对。
+     */
+    private fun probeImage(url: String): String {
+        fun once(withSiteHeaders: Boolean): String = runCatching {
+            val b = Request.Builder().url(url).header("User-Agent", FurApi.UA)
+            if (withSiteHeaders) b.header("Referer", "https://fursuit.tv/")
+            http.newCall(b.build()).execute().use { r ->
+                val ct = r.header("Content-Type")?.substringBefore(';') ?: "-"
+                val len = r.body?.contentLength() ?: -1L
+                r.code.toString() + " " + ct + " " + len
+            }
+        }.getOrElse { "异常 " + (it.message ?: it.javaClass.simpleName) }
+        return "带头[" + once(true) + "] 裸[" + once(false) + "]"
     }
 
     suspend fun searchUsers(q: String, cursor: String? = null, limit: Int = 20):

@@ -25,6 +25,7 @@ import androidx.wear.compose.material3.Text
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.Profile
 import com.lira.furchannel.wear.BuildConfig
+import com.lira.furchannel.wear.AvatarDiag
 import com.lira.furchannel.wear.CrashLog
 
 /**
@@ -61,6 +62,8 @@ fun WearMine(
     // 上次进程死掉留下的那一行：有就在最上面顶着，点一下清掉
     val ctx = LocalContext.current
     var crash by remember { mutableStateOf(CrashLog.read(ctx)) }
+    // 头像加载不出来时，探索页会把真实字段名与图片实测状态写在这里，点一下清掉
+    var avatarDiag by remember { mutableStateOf(AvatarDiag.read(ctx)) }
 
     val state = rememberScalingLazyListState(0, 0)
     WearScreen(state = state) { padding ->
@@ -72,6 +75,19 @@ fun WearMine(
             verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
                 item { WearPageTitle("我的") }
+            avatarDiag?.let { d ->
+                item {
+                    RowCard(
+                        "头像诊断",
+                        AvatarDiag.brief(d),
+                        trailing = "清",
+                        onClick = {
+                            AvatarDiag.delete(ctx)
+                            avatarDiag = null
+                        },
+                    )
+                }
+            }
             crash?.let { c ->
                 item {
                     RowCard(

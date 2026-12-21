@@ -213,6 +213,29 @@ data class TodayPost(
     val mentionGathering: MentionGathering? = null,
 )
 
+/**
+ * 头像取值。
+ *
+ * 开放平台是别人的代理，同一个「头像」在不同接口里叫过 avatar_url / avatar / head_url，
+ * 有时还塞在 user / profile 里。列表页常年空着就是字段名对不上，
+ * 所以这里按可能性从高到低挨个试，最后一个 `image` 是兜底（总有接口只给这个）。
+ */
+private val AvatarFields = listOf(
+    "avatar_url", "avatar", "head_url", "avatar_thumb", "avatar_small",
+    "portrait", "profile_picture", "head_image", "head", "icon", "image",
+)
+
+private val AvatarWrappers = listOf("user", "profile", "data", "member", "author")
+
+fun avatarOf(e: JsonObject): String? {
+    AvatarFields.forEach { k -> e[k].media()?.let { return it } }
+    AvatarWrappers.forEach { w ->
+        val inner = e[w].obj() ?: return@forEach
+        AvatarFields.forEach { k -> inner[k].media()?.let { return it } }
+    }
+    return null
+}
+
 object Parser {
 
     /** GET /api/today/mentions 的 data：{users, topics, gatherings, recent_gatherings} */
@@ -231,7 +254,7 @@ object Parser {
                     username = e["username"].str().orEmpty(),
                     name = e["display_name"].str() ?: e["nickname"].str()
                         ?: e["username"].str().orEmpty(),
-                    avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
+                    avatar = avatarOf(e),
                 )
             }.filter { it.username.isNotBlank() },
             topics = d["topics"].arr().mapNotNull { it.obj() }.map { e ->
@@ -271,7 +294,7 @@ object Parser {
             id = e["id"].str() ?: "",
             username = e["username"].str() ?: "",
             nickname = e["nickname"].str() ?: "",
-            avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
+            avatar = avatarOf(e),
             banner = e["page_banner"].media()
                 ?: e["showcase_landscape"].media()
                 ?: e["showcase_portrait"].media(),
@@ -399,7 +422,7 @@ object Parser {
                 id = e["id"].str().orEmpty(),
                 username = un,
                 name = e["nickname"].str() ?: e["display_name"].str() ?: un,
-                avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
+                avatar = avatarOf(e),
             )
         }
         val linkGathering = links?.get("gathering").obj()?.let { e ->
@@ -525,7 +548,7 @@ object Parser {
                 userId = e["userId"].str() ?: e["user_id"].str().orEmpty(),
                 username = un,
                 nickname = e["nickname"].str().orEmpty(),
-                avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
+                avatar = avatarOf(e),
                 visitCount = e["visitCount"].int().takeIf { it > 0 } ?: e["visit_count"].int(),
             )
         }
@@ -634,7 +657,7 @@ object Parser {
                 id = e["id"].str().orEmpty(),
                 username = un,
                 name = e["nickname"].str() ?: e["display_name"].str() ?: un,
-                avatar = (e["avatar_url"] ?: e["avatar"] ?: e["head_url"]).media(),
+                avatar = avatarOf(e),
             )
         }
         val linkGathering = links?.get("gathering").obj()?.let { e ->
