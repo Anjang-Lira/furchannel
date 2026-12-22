@@ -11,6 +11,7 @@
         android:targetClass="com.lira.furchannel.MainActivity"
         android:targetPackage="com.lira.furchannel">
         <intent android:action="android.intent.action.MAIN">
+            <category android:name="android.intent.category.DEFAULT" />
             <extra android:name="shortcut_id" android:value="badge" />
         </intent>
     </shortcut>
@@ -25,6 +26,7 @@
         android:targetClass="com.lira.furchannel.MainActivity"
         android:targetPackage="com.lira.furchannel">
         <intent android:action="android.intent.action.MAIN">
+            <category android:name="android.intent.category.DEFAULT" />
             <extra android:name="shortcut_id" android:value="random" />
         </intent>
     </shortcut>
@@ -39,6 +41,7 @@
         android:targetClass="com.lira.furchannel.MainActivity"
         android:targetPackage="com.lira.furchannel">
         <intent android:action="android.intent.action.MAIN">
+            <category android:name="android.intent.category.DEFAULT" />
             <extra android:name="shortcut_id" android:value="search" />
         </intent>
     </shortcut>
@@ -53,6 +56,7 @@
         android:targetClass="com.lira.furchannel.MainActivity"
         android:targetPackage="com.lira.furchannel">
         <intent android:action="android.intent.action.MAIN">
+            <category android:name="android.intent.category.DEFAULT" />
             <extra android:name="shortcut_id" android:value="write" />
         </intent>
     </shortcut>
