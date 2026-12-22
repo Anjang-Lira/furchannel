@@ -29,8 +29,8 @@ android {
         // Pixel Watch 2 出厂是 Wear OS 4（API 33），下限放到 30 兼容更多表
         minSdk = 30
         targetSdk = 36
-        versionCode = 30
-        versionName = "0.7.4-wear"
+        versionCode = 31
+        versionName = "0.7.5-wear"
 
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
         val vdpSecret = System.getenv("VDP_APP_SECRET") ?: ""

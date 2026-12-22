@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -170,7 +171,7 @@ class WearMainActivity : ComponentActivity() {
                             if (top != null) androidx.compose.foundation.layout.Box(
                                 androidx.compose.ui.Modifier
                                     .fillMaxSize()
-                                    .background(androidx.wear.compose.material3.MaterialTheme.colorScheme.surface),
+                                    .background(androidx.wear.compose.material3.MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 when (top) {
                             is Over.Post -> WearPost(
