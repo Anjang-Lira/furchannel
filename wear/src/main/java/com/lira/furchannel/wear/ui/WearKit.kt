@@ -335,11 +335,16 @@ fun WearHint(text: String, onClick: (() -> Unit)? = null) {
  */
 @Composable
 fun WearPageTitle(text: String) {
+    // ScalingLazyColumn 的 item 本来就是居中对齐的，这里再给 padding(start=12)
+    // 等于把文字整体推右 6dp —— 一屏里就这一行不正。改成显式撑满 + 文字居中
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = WearSpace.l, top = WearSpace.xs),
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = WearSpace.xs),
     )
 }
 
@@ -350,7 +355,10 @@ fun SectionLabel(text: String) {
         text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = WearSpace.l, top = WearSpace.m),
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = WearSpace.m),
     )
 }
 
@@ -421,7 +429,14 @@ fun PageTop(title: String, onBack: (() -> Unit)? = null) {
             }
             Spacer(Modifier.width(WearSpace.m))
         }
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        if (onBack == null) {
+            // 没有返回按钮时标题居中，和一级页的 WearPageTitle 对齐
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            }
+        } else {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
     }
 }
 
@@ -437,8 +452,13 @@ fun BadgeEntry(p: com.lira.furchannel.data.Profile?, onClick: () -> Unit) {
     WearTile(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WearAvatar(p?.avatar, 28.dp)
-            Spacer(Modifier.width(WearSpace.l))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(WearSpace.m))
+            // 文字区垂直居中、并且给它整列基线对齐：
+            // 之前头像与两行文字是「顶部对齐拼出来的居中」，字号一变就看着偏
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(
                     p?.displayName?.takeIf { it.isNotBlank() } ?: "我的名片",
                     style = MaterialTheme.typography.titleSmall,
@@ -446,18 +466,21 @@ fun BadgeEntry(p: com.lira.furchannel.data.Profile?, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (p == null) "登录后生成" else "扫码 · 分享 · 收藏",
+                    // 原来「扫码 · 分享 · 收藏」在 66dp 宽里必然被硬切，
+                    // 而且原来没给 ellipsis，是被裁而不是被省略，看着像坏了
+                    if (p == null) "登录后生成" else "扫码 · 分享",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(WearSpace.s))
+            Spacer(Modifier.width(WearSpace.xs))
             Box(
                 Modifier
                     .clip(RoundedCornerShape(WearRadius.pill))
                     .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = WearSpace.m, vertical = 3.dp),
+                    .padding(horizontal = WearSpace.s, vertical = 2.dp),
             ) {
                 Text(
                     "名片",

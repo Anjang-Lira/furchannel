@@ -4,6 +4,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -41,7 +42,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.pager.HorizontalPager
-import androidx.wear.compose.foundation.pager.PagerDefaults
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
@@ -103,11 +103,39 @@ fun WearHomePager(
             }
     }
 
+    val view = LocalView.current
+
     Box(
         Modifier
             .fillMaxSize()
-            // 鼠标按住左右拖 = 手指横滑翻页；滚轮横向仍走下面的逻辑
-            .mouseDragPagerPages(pagerState, scope)
+            // 横滑「一次只翻一张」。
+            // pager 自带手势会把一次划动的位移+速度换算成连续翻页，在 204dp 的圆屏上
+            // 一次划过去就能穿过两三张，表现就是「跳来跳去」。这里把它关掉（下面
+            // userScrollEnabled = false），自己量位移：过了阈值只翻一张，本次手势就锁死。
+            // 触屏、鼠标按住拖、触控板拖动都走这一条，手感和结果一致。
+            .pointerInput(pagerState) {
+                var acc = 0f
+                var fired = false
+                detectHorizontalDragGestures(
+                    onDragStart = { acc = 0f; fired = false },
+                    onDragEnd = { acc = 0f; fired = false },
+                    onDragCancel = { acc = 0f; fired = false },
+                ) { change, dragAmount ->
+                    if (fired) return@detectHorizontalDragGestures
+                    acc += dragAmount
+                    if (abs(acc) >= 20.dp.toPx()) {
+                        fired = true
+                        change.consume()
+                        val dir = if (acc < 0f) 1 else -1
+                        val target = (pagerState.currentPage + dir)
+                            .coerceIn(0, pagerState.pageCount - 1)
+                        if (target != pagerState.currentPage) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            scope.launch { pagerState.animateScrollToPage(target) }
+                        }
+                    }
+                }
+            }
             // 鼠标横向滚轮 = 翻页；竖向滚轮留给页内列表，这里不抢
             .pointerInput(pagerState) {
                 var lastFlip = 0L
@@ -136,9 +164,8 @@ fun WearHomePager(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                // 一次手势最多翻一页：手机/桌面预览时表盘只有 204dp 宽，
-                // 一指划过去的速度换算成「页/秒」会大到一次跨三页 —— 想去聚会直接落在我的
-                flingBehavior = PagerDefaults.snapFlingBehavior(state = pagerState, maxFlingPages = 1),
+                // 手势由上层统一接管：一次只翻一张，不跟手、不产生惯性连翻
+                userScrollEnabled = false,
             ) { index ->
                 AnimatedPage(pageIndex = index, pagerState = pagerState) {
                     page(index)
@@ -243,18 +270,28 @@ private fun ArcScrollIndicator(state: ScalingLazyListState) {
     val total = state.layoutInfo.totalItemsCount
     if (total <= 1) return
     val progress = (state.centerItemIndex.toFloat() / (total - 1).toFloat()).coerceIn(0f, 1f)
-    val p by animateFloatAsState(progress, tween(durationMillis = 140), label = "arc-indicator")
+    val p by animateFloatAsState(progress, tween(durationMillis = 160), label = "arc-pos")
+    // 只在滚动时淡入。圆屏上常驻一根弧，静止时和表盘边缘争attention，看着就「硬」
+    val alpha by animateFloatAsState(
+        if (state.isScrollInProgress) 1f else 0f,
+        tween(durationMillis = 200),
+        label = "arc-alpha",
+    )
+    if (alpha <= 0.01f) return
     val color = MaterialTheme.colorScheme.primary
 
     Canvas(Modifier.fillMaxSize()) {
-        val stroke = 3.5.dp.toPx()
-        val radius = size.minDimension / 2f - stroke
+        val stroke = 4.dp.toPx()
+        // 圆心贴屏幕中心、半径贴屏幕圆边，弧才是「顺着表盘走」的
+        val radius = size.minDimension / 2f - stroke / 2f - 1.dp.toPx()
         if (radius <= 0f) return@Canvas
-        val span = 112f   // 指示器可以走的总弧范围（右侧，以 3 点钟为中心）
-        val sweep = 26f   // 指示器自身弧长
+        val span = 96f    // 可走的总弧范围（右侧，以 3 点钟为中心）
+        // 之前 sweep 只有 26°：在 ~100dp 半径上弦高才 2.6dp，看上去就是根直棍。
+        // 拉到 42° 弦高约 7dp，才读得出是弧。
+        val sweep = 42f
         val startAngle = -span / 2f + p * (span - sweep)
         drawArc(
-            color = color,
+            color = color.copy(alpha = alpha),
             startAngle = startAngle,
             sweepAngle = sweep,
             useCenter = false,
