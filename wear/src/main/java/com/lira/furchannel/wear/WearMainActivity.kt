@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,10 +105,19 @@ class WearMainActivity : ComponentActivity() {
                         }
 
                         val top = stack.lastOrNull()
+                        // 首页 pager 的状态提到这一层：二级页打开时首页不再被卸载，
+                        // 返回后还停在原来那一页、列表也还停在原来那一行。
+                        val homePager = androidx.wear.compose.foundation.pager.rememberPagerState(
+                            pageCount = { WearTab.entries.size },
+                        )
 
-                        if (top == null) {
-                            // 一级页：官方 HorizontalPager 翻页，页码点由 PagerScaffold 画在圆屏底部
+                        androidx.compose.foundation.layout.Box(
+                            androidx.compose.ui.Modifier.fillMaxSize(),
+                        ) {
+                            // 一级页：翻页入口只走 WearHomePager 自己的手势
                             WearHomePager(
+                                pagerState = homePager,
+                                active = top == null,
                                 onSettle = { tab = it },
                             ) { index ->
                                 when (WearTab.entries.getOrNull(index) ?: WearTab.Today) {
@@ -156,7 +166,13 @@ class WearMainActivity : ComponentActivity() {
                                     )
                                 }
                             }
-                        } else when (top) {
+
+                            if (top != null) androidx.compose.foundation.layout.Box(
+                                androidx.compose.ui.Modifier
+                                    .fillMaxSize()
+                                    .background(androidx.wear.compose.material3.MaterialTheme.colorScheme.surface),
+                            ) {
+                                when (top) {
                             is Over.Post -> WearPost(
                                 api = api,
                                 seed = top.post,
@@ -262,7 +278,9 @@ class WearMainActivity : ComponentActivity() {
                                         },
                                     )
 
-                            else -> WearCompose(onBack = pop)
+                                    else -> WearCompose(onBack = pop)
+                                }
+                            }
                         }
                     }
                 }

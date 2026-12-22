@@ -44,7 +44,6 @@ import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
-import androidx.wear.compose.material3.AnimatedPage
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.TimeText
@@ -76,6 +75,16 @@ fun WearApp(content: @Composable () -> Unit) {
 }
 
 /**
+ * 当前这一页是不是「正在显示的那一页」。
+ *
+ * pager 会同时组合相邻页，而每个页面里的 WearScreen 都会 requestFocus，
+ * 结果焦点落在最后组合的那一页上 —— 表冠、滚轮、方向键操作的是看不见的那一页，
+ * 表现就是「拨表冠，翻/滚的是别的页」。用这个 CompositionLocal 把非当前页的
+ * 输入通道全部关掉。
+ */
+val LocalPageActive = androidx.compose.runtime.compositionLocalOf { true }
+
+/**
  * 一级页横向翻页：今天 / 聚会 / 探索 / 我的。
  *
  * 手表没有底部 Tab 栏的位置 —— 官方做法是横滑翻页 + 圆屏底部页码点，
@@ -83,12 +92,11 @@ fun WearApp(content: @Composable () -> Unit) {
  */
 @Composable
 fun WearHomePager(
+    pagerState: androidx.wear.compose.foundation.pager.PagerState,
+    active: Boolean = true,
     onSettle: (Int) -> Unit,
     page: @Composable (Int) -> Unit,
 ) {
-    // 页码只有 pager 自己是真相。外部再传一个 initialPage 回来，等于给「谁说了算」
-    // 留了第二个入口，滑到一半被重建就会落到别的页上。
-    val pagerState = rememberPagerState(pageCount = { 4 })
     val scope = rememberCoroutineScope()
 
     // 只做单向：pager 停稳后把页码告诉上层。
@@ -103,6 +111,63 @@ fun WearHomePager(
 
     val view = LocalView.current
 
+    // 二级页盖在上面时（active = false）不再受理横滑，避免「明明在看详情页却被翻到下一页」
+    val gestureModifier = if (!active) Modifier else Modifier
+        .pointerInput(pagerState) {
+            val slop = 8.dp.toPx()
+            val flipAt = 22.dp.toPx()
+            awaitPointerEventScope {
+                var startX = 0f
+                var startY = 0f
+                var horizontal = false
+                var fired = false
+                var lastFlip = 0L
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull() ?: continue
+                    when (event.type) {
+                        PointerEventType.Press -> {
+                            startX = change.position.x
+                            startY = change.position.y
+                            horizontal = false
+                            fired = false
+                        }
+
+                        PointerEventType.Move -> {
+                            val dx = change.position.x - startX
+                            val dy = change.position.y - startY
+                            if (!horizontal && abs(dx) > slop && abs(dx) > abs(dy)) {
+                                horizontal = true
+                            }
+                            if (!horizontal) continue
+                            change.consume()
+                            if (fired) continue
+                            if (abs(dx) >= flipAt) {
+                                fired = true
+                                val now = System.currentTimeMillis()
+                                if (pagerState.isScrollInProgress || now - lastFlip < 320L) continue
+                                lastFlip = now
+                                val dir = if (dx < 0f) 1 else -1
+                                val target = (pagerState.currentPage + dir)
+                                    .coerceIn(0, pagerState.pageCount - 1)
+                                if (target != pagerState.currentPage) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    scope.launch { pagerState.animateScrollToPage(target) }
+                                }
+                            }
+                        }
+
+                        PointerEventType.Release, PointerEventType.Exit -> {
+                            horizontal = false
+                            fired = false
+                        }
+
+                        else -> {}
+                    }
+                }
+            }
+        }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -111,92 +176,7 @@ fun WearHomePager(
             // 一次划过去就能穿过两三张，表现就是「跳来跳去」。这里把它关掉（下面
             // userScrollEnabled = false），自己量位移：过了阈值只翻一张，本次手势就锁死。
             // 触屏、鼠标按住拖、触控板拖动都走这一条，手感和结果一致。
-            // 横滑「一次只翻一张」，而且**不允许任何惯性**。
-            // 上一版用 detectHorizontalDragGestures + userScrollEnabled = false，
-            // 结果 pager 自己的拖拽/惯性并没有真的被关掉（wear 的 pager 对这个开关不严格），
-            // 一次划动还是能连翻两三页。这里换成自己收事件：
-            //   · 在 Initial pass 拿，抢在 pager 的 draggable 之前；
-            //   · 判定为横向之后，**整段手势的每个 Move 都 consume**，pager 一点都收不到；
-            //   · 位移过阈值只翻一张，本次手势锁死，松手才解锁；
-            //   · 翻页用 animateScrollToPage（点到点动画，不带速度），再加冷却，杜绝连翻。
-            .pointerInput(pagerState) {
-                val slop = 8.dp.toPx()
-                val flipAt = 22.dp.toPx()
-                awaitPointerEventScope {
-                    var startX = 0f
-                    var startY = 0f
-                    var horizontal = false
-                    var fired = false
-                    var lastFlip = 0L
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull() ?: continue
-                        when (event.type) {
-                            PointerEventType.Press -> {
-                                startX = change.position.x
-                                startY = change.position.y
-                                horizontal = false
-                                fired = false
-                            }
-
-                            PointerEventType.Move -> {
-                                val dx = change.position.x - startX
-                                val dy = change.position.y - startY
-                                if (!horizontal && abs(dx) > slop && abs(dx) > abs(dy)) {
-                                    horizontal = true
-                                }
-                                if (!horizontal) continue
-                                // 竖向列表滚动手势（|dy| 更大）已经在上面被放行，这里吞掉的一定是横滑
-                                change.consume()
-                                if (fired) continue
-                                if (abs(dx) >= flipAt) {
-                                    fired = true
-                                    val now = System.currentTimeMillis()
-                                    if (pagerState.isScrollInProgress || now - lastFlip < 320L) continue
-                                    lastFlip = now
-                                    val dir = if (dx < 0f) 1 else -1
-                                    val target = (pagerState.currentPage + dir)
-                                        .coerceIn(0, pagerState.pageCount - 1)
-                                    if (target != pagerState.currentPage) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        scope.launch { pagerState.animateScrollToPage(target) }
-                                    }
-                                }
-                            }
-
-                            PointerEventType.Release, PointerEventType.Exit -> {
-                                horizontal = false
-                                fired = false
-                            }
-
-                            else -> {}
-                        }
-                    }
-                }
-            }
-            // 鼠标横向滚轮 = 翻页；竖向滚轮留给页内列表，这里不抢
-            .pointerInput(pagerState) {
-                var lastFlip = 0L
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type != PointerEventType.Scroll) continue
-                        val change = event.changes.firstOrNull() ?: continue
-                        val dx = change.scrollDelta.x
-                        val dy = change.scrollDelta.y
-                        if (dx == 0f || abs(dx) <= abs(dy)) continue
-                        change.consume()
-                        // 滚轮一格会连发好几个事件，每个都翻页就变成「一滚跳三页」。
-                        // 一次翻页动画期间直接丢弃，再加 260ms 冷却兜住慢速连滚。
-                        val now = System.currentTimeMillis()
-                        if (pagerState.isScrollInProgress || now - lastFlip < 320L) continue
-                        lastFlip = now
-                        val target = (pagerState.currentPage + if (dx > 0f) 1 else -1)
-                            .coerceIn(0, pagerState.pageCount - 1)
-                        scope.launch { pagerState.animateScrollToPage(target) }
-                    }
-                }
-            },
+            .then(gestureModifier)
     ) {
         // 这里**故意不用** HorizontalPagerScaffold。
         // 它内部自带一条 rotaryScrollable 翻页通道：页面里列表滚到顶/底之后，表冠或滚轮
@@ -208,7 +188,9 @@ fun WearHomePager(
             // 手势由上层统一接管：一次只翻一张，不跟手、不产生惯性连翻
             userScrollEnabled = false,
         ) { index ->
-            AnimatedPage(pageIndex = index, pagerState = pagerState) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPageActive provides (active && index == pagerState.currentPage),
+            ) {
                 page(index)
             }
         }
@@ -240,15 +222,19 @@ fun WearScreen(
     val focusRequester = remember { FocusRequester() }
     val behavior = RotaryScrollableDefaults.snapBehavior(state)
     val view = LocalView.current
+    // 只有正在显示的那一页才抢焦点 / 响应表冠滚轮。pager 会预组合相邻页，
+    // 每页都 requestFocus 的话焦点会落在最后组合的那页上，操作就跑到别的页去了。
+    val pageActive = LocalPageActive.current
 
-    // 进页面就把焦点收过来，否则表冠转的是别处
-    LaunchedEffect(state) {
-        runCatching { focusRequester.requestFocus() }
+    // 进入（或被翻到）这一页才收焦点
+    LaunchedEffect(state, pageActive) {
+        if (pageActive) runCatching { focusRequester.requestFocus() }
     }
 
     // 跨项震动：中心项变了就 tick，手指 / 滚轮 / 表冠三种输入都能吃到
     val lastCentered = remember(state) { mutableIntStateOf(Int.MIN_VALUE) }
-    LaunchedEffect(state) {
+    LaunchedEffect(state, pageActive) {
+        if (!pageActive) return@LaunchedEffect
         snapshotFlow { state.centerItemIndex }.collect { idx ->
             val prev = lastCentered.intValue
             if (prev != Int.MIN_VALUE && idx != prev) {
@@ -262,9 +248,9 @@ fun WearScreen(
     // 它的 contentPadding 是按「TimeText + 边缘按钮」一起算的，在 pager 里页码点又占一次，
     // 结果就是每页上下各一大片空地、首屏内容被推到看不见得自己滑一下才出来。
     // 安全区改成写死的四边，页面拿到就能直接用。
-    Box(
-        modifier
-            .fillMaxSize()
+    val input: Modifier =
+        if (!pageActive) Modifier
+        else Modifier
             // 桌面/手机预览：鼠标按住拖动 = 手指上滑下滑
             .mouseDragScrollList(state)
             .rotaryScrollable(behavior, focusRequester)
@@ -285,11 +271,16 @@ fun WearScreen(
                         runCatching { state.dispatchRawDelta(steps * 60f) }
                     }
                 }
-            },
+            }
+
+    Box(
+        modifier
+            .fillMaxSize()
+            .then(input),
     ) {
         content(WearInsets)
         // 画在最上层：不吃点击，只在自己那圈轨道上描一段弧
-        ArcScrollIndicator(state)
+        if (pageActive) ArcScrollIndicator(state)
     }
 }
 
