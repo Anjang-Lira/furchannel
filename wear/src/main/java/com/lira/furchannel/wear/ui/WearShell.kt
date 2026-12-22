@@ -256,7 +256,11 @@ fun WearScreen(
  * 192dp 内容区一个量级。顶部 34dp 是给时间条让的位（之前 26 太小，第一行会被 12:21 压住），
  * 底部 20dp 让最后一张卡完整露出圆角。
  */
-val WearInsets: PaddingValues = PaddingValues(start = 18.dp, top = 34.dp, end = 18.dp, bottom = 20.dp)
+val WearInsets: PaddingValues =
+    // 顶部 34 → 30：TimeText 只占到 ~28dp，原来多留的 6dp 就是首屏顶上那片空白。
+    // 底部 20 → 26：页码点（HorizontalPagerScaffold 画的）压在最后一行上，
+    // 原来「99 击爪 140 浏览」被圆点盖住一半。
+    PaddingValues(start = 18.dp, top = 30.dp, end = 18.dp, bottom = 26.dp)
 
 /**
  * 圆盘右弧上的滚动指示器。
