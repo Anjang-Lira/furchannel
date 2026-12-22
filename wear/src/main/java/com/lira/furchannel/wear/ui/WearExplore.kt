@@ -41,9 +41,15 @@ fun WearExplore(
 
     LaunchedEffect(Unit) {
         runCatching {
+            // 三个列表都必须去重。ScalingLazyColumn 的 key 一重复就抛
+            // IllegalArgumentException（"Key ... was already used"），整页渲染失败、看起来像
+            // 被 pager 直接划过去 —— 当年聚会页就是这个毛病，靠 distinctBy 修好的。
             users = vdp?.popularUsers(18).orEmpty()
+                .distinctBy { it.username.ifBlank { it.id.toString() } }
             cities = runCatching { vdp?.popularCities().orEmpty() }.getOrDefault(emptyList())
+                .distinctBy { it.city }
             species = runCatching { vdp?.species().orEmpty() }.getOrDefault(emptyList())
+                .distinctBy { it.species }
         }.onFailure { error = it.message ?: "开放平台没配好" }
         loading = false
     }
@@ -77,7 +83,7 @@ fun WearExplore(
                 items(cities, key = { "c-" + it.city }) { c ->
                     RowCard(
                         c.city,
-                        listOfNotNull(c.province.takeIf { v -> v.isNotBlank() }).joinToString(" · "),
+                        c.province.ifBlank { "热门城市" },
                         trailing = "${c.count} 人",
                     )
                 }
