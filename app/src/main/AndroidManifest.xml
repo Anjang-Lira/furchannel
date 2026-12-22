@@ -30,6 +30,11 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.FurCard">
 
+            <!-- 长按应用图标弹出的快捷方式：名片 / 随机 / 搜索 / 发帖 -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -34,10 +34,15 @@ class MainActivity : ComponentActivity() {
     /** 外部浏览器 OAuth 回跳带进来的 code，交给 Compose 侧处理 */
     private var pendingLink by mutableStateOf<Uri?>(null)
 
+    /** 长按图标快捷方式带进来的入口 id；已在后台时由 onNewIntent 经 sink 推给 Compose */
+    private var pendingShortcut by mutableStateOf<String?>(null)
+    var shortcutSink: ((String?) -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingLink = intent?.data
+        pendingShortcut = intent?.getStringExtra("shortcut_id")
 
         setContent {
             val ctx = LocalContext.current.applicationContext
@@ -79,6 +84,10 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
+
+            // 动效相关的快捷方式入口 id：冷启动来自 onCreate，后台复用来自 onNewIntent
+            var shortcutTarget by remember { mutableStateOf(pendingShortcut) }
+            shortcutSink = { id -> shortcutTarget = id }
 
             FurCardTheme(dark = dark, dynamic = dynamicColor, palette = palette) {
                 Surface(
@@ -139,6 +148,7 @@ class MainActivity : ComponentActivity() {
                         },
                         deepLink = pendingLink,
                         onDeepLinkHandled = { pendingLink = null },
+                        initialShortcut = shortcutTarget,
                     )
                 }
             }
@@ -149,6 +159,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingLink = intent.data
+        pendingShortcut = intent.getStringExtra("shortcut_id")
+        shortcutSink?.invoke(pendingShortcut)
     }
 }
 

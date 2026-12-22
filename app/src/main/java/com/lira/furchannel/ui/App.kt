@@ -108,6 +108,7 @@ fun AppRoot(
     onToggleWebPost: (Boolean) -> Unit = {},
     deepLink: Uri? = null,
     onDeepLinkHandled: () -> Unit = {},
+    initialShortcut: String? = null,
 ) {
     val ctx = LocalContext.current
 
@@ -122,11 +123,27 @@ fun AppRoot(
     // 发帖成功后让今天页重拉一次
     var feedVersion by remember { mutableIntStateOf(0) }
     val snackHost = remember { SnackbarHostState() }
+    // 快捷方式只导航一次，避免登录态恢复后重复叠一层覆盖层
+    var shortcutHandled by remember { mutableStateOf(false) }
 
     // 登录态一恢复就把自己的档案拉回来：首页「我的名片」不该等用户走进「我的」页
     LaunchedEffect(loggedIn, api.token) {
         if (loggedIn && me == null) {
             runCatching { api.me() }.getOrNull()?.let { me = it }
+        }
+    }
+
+    // 长按图标快捷方式：冷启动或后台复用时直接落到对应页面。
+    // 名片要等登录态恢复；搜索 / 发帖受对应扩展开关约束，未开启则忽略。
+    LaunchedEffect(initialShortcut, loggedIn) {
+        if (initialShortcut == null || shortcutHandled) return@LaunchedEffect
+        if (initialShortcut == "badge" && !loggedIn) return@LaunchedEffect
+        shortcutHandled = true
+        when (initialShortcut) {
+            "badge" -> stack.add(Overlay.Badge)
+            "random" -> stack.add(Overlay.Random)
+            "search" -> if (searchEnabled) stack.add(Overlay.Search)
+            "write" -> if (webPostEnabled) stack.add(Overlay.Write)
         }
     }
 
