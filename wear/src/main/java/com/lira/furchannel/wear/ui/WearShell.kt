@@ -47,7 +47,6 @@ import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.AnimatedPage
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.TimeText
 import kotlinx.coroutines.launch
@@ -160,18 +159,25 @@ fun WearHomePager(
                 }
             },
     ) {
-        HorizontalPagerScaffold(pagerState = pagerState) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                // 手势由上层统一接管：一次只翻一张，不跟手、不产生惯性连翻
-                userScrollEnabled = false,
-            ) { index ->
-                AnimatedPage(pageIndex = index, pagerState = pagerState) {
-                    page(index)
-                }
+        // 这里**故意不用** HorizontalPagerScaffold。
+        // 它内部自带一条 rotaryScrollable 翻页通道：页面里列表滚到顶/底之后，表冠或滚轮
+        // 的剩余旋转会被它接走，一页一页往后翻，于是「自己一直跳到我的」。
+        // 翻页入口只留上面那两个手势 + 自绘页码点。
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            // 手势由上层统一接管：一次只翻一张，不跟手、不产生惯性连翻
+            userScrollEnabled = false,
+        ) { index ->
+            AnimatedPage(pageIndex = index, pagerState = pagerState) {
+                page(index)
             }
         }
+        PagerDots(
+            current = pagerState.currentPage,
+            count = pagerState.pageCount,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+        )
     }
 }
 
@@ -303,5 +309,35 @@ private fun ArcScrollIndicator(state: ScalingLazyListState) {
             size = Size(radius * 2f, radius * 2f),
             style = Stroke(width = stroke, cap = StrokeCap.Round),
         )
+    }
+}
+
+/**
+ * 页码点：取代 PagerScaffold 自带的那个。
+ * 四颗 4dp 的圆点，当前页拉成 12dp 的胶囊，颜色走 MD3 的 primary / onSurfaceVariant。
+ */
+@Composable
+private fun PagerDots(current: Int, count: Int, modifier: Modifier = Modifier) {
+    if (count <= 1) return
+    val active = androidx.wear.compose.material3.MaterialTheme.colorScheme.primary
+    val idle = androidx.wear.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+        .copy(alpha = 0.38f)
+    Canvas(modifier = modifier.size(width = 56.dp, height = 8.dp)) {
+        val gap = 4.dp.toPx()
+        val dot = 4.dp.toPx()
+        val pill = 12.dp.toPx()
+        val total = pill + (count - 1) * dot + (count - 1) * gap
+        var x = (size.width - total) / 2f
+        val cy = size.height / 2f
+        for (i in 0 until count) {
+            val w = if (i == current) pill else dot
+            drawRoundRect(
+                color = if (i == current) active else idle,
+                topLeft = Offset(x, cy - dot / 2f),
+                size = Size(w, dot),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(dot / 2f),
+            )
+            x += w + gap
+        }
     }
 }
