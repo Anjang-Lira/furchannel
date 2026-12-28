@@ -1,7 +1,11 @@
 package com.lira.furchannel.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.view.WindowManager
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -175,6 +179,20 @@ fun AppRoot(
         val h = windowInfo.containerSize.height.toFloat().takeIf { it > 0f } ?: 1f
         val origin = r?.let { Offset(it.center.x / w, it.center.y / h) }
         stack.add(Overlay.Post(p, origin))
+    }
+
+    // 被标记「不允许截图」的 Today 全屏详情：窗口加 FLAG_SECURE，退出详情自动清掉。
+    // FLAG_SECURE 是窗口级、不能只遮一条，列表混排不整页加，只在进入全屏详情时生效。
+    val topPost = stack.lastOrNull() as? Overlay.Post
+    DisposableEffect(topPost) {
+        val win = ctx.findActivity()?.window
+        val secure = topPost != null && !topPost.post.screenshotAllowed
+        if (secure) {
+            win?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            win?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose { win?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
     // 关闭要先播完「收回卡片 / 滑出右栏」再真正出栈，所以多一个 closing 标记
@@ -910,4 +928,14 @@ private fun ContainerTransform(
                 },
         ) { content() }
     }
+}
+
+/** 从 Compose 的 context 往回到 Activity（中间可能套了 ContextThemeWrapper） */
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }

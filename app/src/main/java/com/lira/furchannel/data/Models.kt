@@ -190,6 +190,8 @@ data class TodayPost(
     val uuid: String = "",
     /** 我自己有没有击过爪 */
     val pawed: Boolean = false,
+    /** 该条是否允许系统截图/录屏；接口缺字段时按允许兜底，不误伤普通内容 */
+    val screenshotAllowed: Boolean = true,
     /** 这条 @ 了谁 / 哪个聚会（编辑回填用，服务端详情里带 links） */
     val mentionUsers: List<MentionUser> = emptyList(),
     val mentionGathering: MentionGathering? = null,
@@ -410,6 +412,7 @@ object Parser {
             date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
             aspect = ratio.coerceIn(0.55f, 1.8f),
             pawed = o["has_pawed"].bool() || metrics?.get("has_pawed").bool(),
+            screenshotAllowed = o["allow_screenshot"]?.bool() ?: true,
             topics = parseTopics(o["links"].obj()),
             mentionUsers = linkUsers,
             mentionGathering = linkGathering,
@@ -643,6 +646,7 @@ object Parser {
             date = o["publish_date"].str() ?: o["created_at"].str()?.take(10),
             aspect = aspectOf(o),
             pawed = o["has_pawed"].bool() || metrics?.get("has_pawed").bool(),
+            screenshotAllowed = o["allow_screenshot"]?.bool() ?: true,
             topics = parseTopics(o["links"].obj()),
             mentionUsers = linkUsers,
             mentionGathering = linkGathering,
