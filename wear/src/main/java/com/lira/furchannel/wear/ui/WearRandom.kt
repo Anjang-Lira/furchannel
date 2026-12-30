@@ -14,8 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import com.lira.furchannel.data.FurApi
 import com.lira.furchannel.data.TodayPost
 
@@ -46,13 +46,12 @@ fun WearRandom(api: FurApi, onBack: () -> Unit, onOpenPost: (TodayPost) -> Unit)
         }
     }
 
-    val state = rememberScalingLazyListState(0, 0)
+    val state = rememberTransformingLazyColumnState()
     WearScreen(state = state) { padding ->
-        ScalingLazyColumn(
+        TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("随机", onBack) }

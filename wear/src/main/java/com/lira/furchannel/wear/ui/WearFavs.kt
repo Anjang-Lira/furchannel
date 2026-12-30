@@ -8,9 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import com.lira.furchannel.data.FavoriteStore
 import com.lira.furchannel.data.Profile
 
@@ -23,14 +23,13 @@ fun WearFavs(
     onOpen: (Profile) -> Unit,
 ) {
     val list = remember(version) { favs.all() }
-    val state = rememberScalingLazyListState(0, 0)
+    val state = rememberTransformingLazyColumnState()
 
     WearScreen(state = state) { padding ->
-        ScalingLazyColumn(
+        TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("收藏 ${list.size}", onBack) }

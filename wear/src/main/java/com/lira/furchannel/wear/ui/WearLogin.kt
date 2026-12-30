@@ -28,8 +28,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
@@ -51,7 +51,7 @@ fun WearLogin(onBack: () -> Unit, onLoggedIn: () -> Unit = {}) {
     val ctx = LocalContext.current
     val api = remember { FurApi(ctx.applicationContext) }
     val scope = rememberCoroutineScope()
-    val state = rememberScalingLazyListState(0, 0)
+    val state = rememberTransformingLazyColumnState()
 
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -93,11 +93,10 @@ fun WearLogin(onBack: () -> Unit, onLoggedIn: () -> Unit = {}) {
     }
 
     WearScreen(state = state) { padding ->
-        ScalingLazyColumn(
+        TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("令牌登录", onBack) }

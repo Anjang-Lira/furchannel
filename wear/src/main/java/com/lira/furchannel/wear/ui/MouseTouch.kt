@@ -6,7 +6,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.pager.PagerState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -26,7 +26,7 @@ import kotlin.math.abs
 private val mouseSlopDp = 4f
 
 /** 竖向拖动 -> 列表滚动。手指上滑是看下面，所以位移取反 */
-internal fun Modifier.mouseDragScrollList(state: ScalingLazyListState): Modifier =
+internal fun Modifier.mouseDragScrollList(state: androidx.compose.foundation.ScrollableState): Modifier =
     pointerInput(state) {
         val slop = mouseSlopDp.dp.toPx()
         awaitPointerEventScope {

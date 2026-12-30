@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -30,8 +29,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -39,11 +36,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
-import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
-import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
@@ -215,30 +210,19 @@ fun WearHomePager(
  */
 @Composable
 fun WearScreen(
-    state: ScalingLazyListState,
+    state: TransformingLazyColumnState,
     modifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val focusRequester = remember { FocusRequester() }
-    // 表冠：官方 behavior 是连续跟手；snapBehavior 会「每转一格都做一次吸附动画」，
-    // 在小屏上连续转就是一次接一次的动画重启，体感是卡顿 + 抖动。
-    val behavior = RotaryScrollableDefaults.behavior(state)
-    val view = LocalView.current
-    // 只有正在显示的那一页才抢焦点 / 响应表冠滚轮。pager 会预组合相邻页，
-    // 每页都 requestFocus 的话焦点会落在最后组合的那页上，操作就跑到别的页去了。
+    // 表冠现在由 TransformingLazyColumn 内部的 rotaryScrollableBehavior 自己接管
+    // （官方默认 RotaryScrollableDefaults.behavior，连续跟手、自带分段震动），
+    // 页面这层不再挂 rotaryScrollable，避免两套旋转变换器同时抢事件。
     val pageActive = LocalPageActive.current
-
-    LaunchedEffect(state, pageActive) {
-        if (pageActive) runCatching { focusRequester.requestFocus() }
-    }
 
     val input: Modifier =
         if (!pageActive) Modifier
         else Modifier
             .mouseDragScrollList(state)
-            .rotaryScrollable(behavior, focusRequester)
-            .focusRequester(focusRequester)
-            .focusable()
 
     // Wear OS 7 官方页面骨架：安全区、顶部的滚动渐隐、右侧弧形滚动条都由 ScreenScaffold 提供。
     // timeText 传 null —— 时钟已经在 AppScaffold 那一层画了，这里再画就是两条。

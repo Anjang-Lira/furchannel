@@ -24,8 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.google.zxing.BarcodeFormat
@@ -61,14 +61,13 @@ fun qrBitmap(text: String, sizePx: Int = 512): Bitmap {
 fun WearBadge(me: Profile, onBack: (() -> Unit)? = null) {
     val link = remember(me.username) { profileLink(me.username) }
     val qr = remember(link) { runCatching { qrBitmap(link) }.getOrNull() }
-    val state = rememberScalingLazyListState(0, 0)
+    val state = rememberTransformingLazyColumnState()
 
     WearScreen(state = state) { padding ->
-        ScalingLazyColumn(
+        TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("我的名片", onBack) }

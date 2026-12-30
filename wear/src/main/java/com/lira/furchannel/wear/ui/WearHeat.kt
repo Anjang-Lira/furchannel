@@ -20,8 +20,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.lira.furchannel.data.FurApi
@@ -73,14 +73,13 @@ fun WearHeat(api: FurApi, username: String?, onBack: () -> Unit) {
 
     val total = days.values.sum()
     val today = LocalDate.now()
-    val state = rememberScalingLazyListState(0, 0)
+    val state = rememberTransformingLazyColumnState()
 
     WearScreen(state = state) { padding ->
-        ScalingLazyColumn(
+        TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = padding,
-            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("发帖节奏", onBack) }

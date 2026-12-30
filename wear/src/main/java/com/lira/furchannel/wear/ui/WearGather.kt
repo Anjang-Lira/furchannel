@@ -14,9 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.itemsIndexed
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.lira.furchannel.data.Gathering
@@ -91,13 +91,12 @@ fun WearGather(vdp: Vdp) {
             val rows = remember(list) {
                 list.distinctBy { it.id.ifBlank { it.title + "|" + it.eventDate } }
             }
-            val state = rememberScalingLazyListState(0, 0)
+            val state = rememberTransformingLazyColumnState()
             WearScreen(state = state) { padding ->
-                ScalingLazyColumn(
+                TransformingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = state,
                     contentPadding = padding,
-            autoCentering = null,
                     verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
                 ) {
                     item {
@@ -145,12 +144,11 @@ private fun GatheringSheet(g: Gathering, onClose: () -> Unit) {
     ) {
         // 这里不再套一层 WearScreen：详情是盖在聚会列表上的，外面已经有一个
         // ScreenScaffold 在管安全区和滚动指示器，两层脚手架叠在一起会在滑动时打架
-        val state = rememberScalingLazyListState(0, 0)
-        ScalingLazyColumn(
+        val state = rememberTransformingLazyColumnState()
+        TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = WearInsets,
-            autoCentering = null,
             verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
         ) {
             item { PageTop("聚会", onClose) }

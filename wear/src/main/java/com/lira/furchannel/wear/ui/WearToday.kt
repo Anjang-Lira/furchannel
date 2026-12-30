@@ -20,9 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.lira.furchannel.data.FurApi
@@ -70,13 +70,12 @@ fun WearToday(
         error != null && posts.isEmpty() -> WearHint(error ?: "加载失败") { tick++ }
         posts.isEmpty() -> WearHint("今天还没有人发动态") { tick++ }
         else -> {
-            val listState = rememberScalingLazyListState(0, 0)
+            val listState = rememberTransformingLazyColumnState()
             WearScreen(state = listState) { padding ->
-                ScalingLazyColumn(
+                TransformingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
                     contentPadding = padding,
-            autoCentering = null,
                     verticalArrangement = Arrangement.spacedBy(WearSpace.m, Alignment.Top),
                 ) {
                 item { WearPageTitle("今天") }
