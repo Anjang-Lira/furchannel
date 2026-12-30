@@ -220,7 +220,9 @@ fun WearScreen(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
-    val behavior = RotaryScrollableDefaults.snapBehavior(state)
+    // 表冠：官方 behavior 是连续跟手；snapBehavior 会「每转一格都做一次吸附动画」，
+    // 在小屏上连续转就是一次接一次的动画重启，体感是卡顿 + 抖动。
+    val behavior = RotaryScrollableDefaults.behavior(state)
     val view = LocalView.current
     // 只有正在显示的那一页才抢焦点 / 响应表冠滚轮。pager 会预组合相邻页，
     // 每页都 requestFocus 的话焦点会落在最后组合的那页上，操作就跑到别的页去了。
@@ -230,18 +232,6 @@ fun WearScreen(
         if (pageActive) runCatching { focusRequester.requestFocus() }
     }
 
-    val lastCentered = remember(state) { mutableIntStateOf(Int.MIN_VALUE) }
-    LaunchedEffect(state, pageActive) {
-        if (!pageActive) return@LaunchedEffect
-        snapshotFlow { state.centerItemIndex }.collect { idx ->
-            val prev = lastCentered.intValue
-            if (prev != Int.MIN_VALUE && idx != prev) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            }
-            lastCentered.intValue = idx
-        }
-    }
-
     val input: Modifier =
         if (!pageActive) Modifier
         else Modifier
@@ -249,20 +239,6 @@ fun WearScreen(
             .rotaryScrollable(behavior, focusRequester)
             .focusRequester(focusRequester)
             .focusable()
-            .pointerInput(state) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type != PointerEventType.Scroll) continue
-                        val change = event.changes.firstOrNull() ?: continue
-                        val dy = change.scrollDelta.y
-                        if (dy == 0f) continue
-                        change.consume()
-                        val steps = if (abs(dy) > 4f) (dy / 64f).coerceIn(-4f, 4f) else dy.coerceIn(-4f, 4f)
-                        runCatching { state.dispatchRawDelta(steps * 60f) }
-                    }
-                }
-            }
 
     // Wear OS 7 官方页面骨架：安全区、顶部的滚动渐隐、右侧弧形滚动条都由 ScreenScaffold 提供。
     // timeText 传 null —— 时钟已经在 AppScaffold 那一层画了，这里再画就是两条。
