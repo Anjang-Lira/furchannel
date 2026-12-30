@@ -44,6 +44,9 @@ import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
+import androidx.wear.compose.material3.HorizontalPagerScaffold
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.TimeText
@@ -182,7 +185,7 @@ fun WearHomePager(
         // （HorizontalPageIndicator），不再自绘一排圆点。
         // 它内部**没有** rotaryScrollable，所以不会像旧的 HorizontalPagerScaffold 那样
         // 把列表滚到边界后的表冠旋转当成翻页指令。
-        androidx.wear.compose.material3.PagerScaffold(pagerState = pagerState) {
+        HorizontalPagerScaffold(pagerState = pagerState) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
