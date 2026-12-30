@@ -178,27 +178,24 @@ fun WearHomePager(
             // 触屏、鼠标按住拖、触控板拖动都走这一条，手感和结果一致。
             .then(gestureModifier)
     ) {
-        // 这里**故意不用** HorizontalPagerScaffold。
-        // 它内部自带一条 rotaryScrollable 翻页通道：页面里列表滚到顶/底之后，表冠或滚轮
-        // 的剩余旋转会被它接走，一页一页往后翻，于是「自己一直跳到我的」。
-        // 翻页入口只留上面那两个手势 + 自绘页码点。
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            // 手势由上层统一接管：一次只翻一张，不跟手、不产生惯性连翻
-            userScrollEnabled = false,
-        ) { index ->
-            androidx.compose.runtime.CompositionLocalProvider(
-                LocalPageActive provides (active && index == pagerState.currentPage),
-            ) {
-                page(index)
+        // Wear OS 7 官方翻页骨架：PagerScaffold 自带 Expressive 的弧形页码指示器
+        // （HorizontalPageIndicator），不再自绘一排圆点。
+        // 它内部**没有** rotaryScrollable，所以不会像旧的 HorizontalPagerScaffold 那样
+        // 把列表滚到边界后的表冠旋转当成翻页指令。
+        androidx.wear.compose.material3.PagerScaffold(pagerState = pagerState) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                // 手势由上层统一接管：一次只翻一张，不跟手、不产生惯性连翻
+                userScrollEnabled = false,
+            ) { index ->
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalPageActive provides (active && index == pagerState.currentPage),
+                ) {
+                    page(index)
+                }
             }
         }
-        PagerDots(
-            current = pagerState.currentPage,
-            count = pagerState.pageCount,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
-        )
     }
 }
 
@@ -226,12 +223,10 @@ fun WearScreen(
     // 每页都 requestFocus 的话焦点会落在最后组合的那页上，操作就跑到别的页去了。
     val pageActive = LocalPageActive.current
 
-    // 进入（或被翻到）这一页才收焦点
     LaunchedEffect(state, pageActive) {
         if (pageActive) runCatching { focusRequester.requestFocus() }
     }
 
-    // 跨项震动：中心项变了就 tick，手指 / 滚轮 / 表冠三种输入都能吃到
     val lastCentered = remember(state) { mutableIntStateOf(Int.MIN_VALUE) }
     LaunchedEffect(state, pageActive) {
         if (!pageActive) return@LaunchedEffect
@@ -244,14 +239,9 @@ fun WearScreen(
         }
     }
 
-    // 这一层不再用 ScreenScaffold。
-    // 它的 contentPadding 是按「TimeText + 边缘按钮」一起算的，在 pager 里页码点又占一次，
-    // 结果就是每页上下各一大片空地、首屏内容被推到看不见得自己滑一下才出来。
-    // 安全区改成写死的四边，页面拿到就能直接用。
     val input: Modifier =
         if (!pageActive) Modifier
         else Modifier
-            // 桌面/手机预览：鼠标按住拖动 = 手指上滑下滑
             .mouseDragScrollList(state)
             .rotaryScrollable(behavior, focusRequester)
             .focusRequester(focusRequester)
@@ -265,22 +255,23 @@ fun WearScreen(
                         val dy = change.scrollDelta.y
                         if (dy == 0f) continue
                         change.consume()
-                        // 滚轮一格的量级随平台不同：像素级的先除 64，格数级的直接用
                         val steps = if (abs(dy) > 4f) (dy / 64f).coerceIn(-4f, 4f) else dy.coerceIn(-4f, 4f)
-                        // dispatchRawDelta 在列表正被回弹时可能拒绝派发，包住免得整页崩
                         runCatching { state.dispatchRawDelta(steps * 60f) }
                     }
                 }
             }
 
-    Box(
-        modifier
-            .fillMaxSize()
-            .then(input),
-    ) {
-        content(WearInsets)
-        // 画在最上层：不吃点击，只在自己那圈轨道上描一段弧
-        if (pageActive) ArcScrollIndicator(state)
+    // Wear OS 7 官方页面骨架：安全区、顶部的滚动渐隐、右侧弧形滚动条都由 ScreenScaffold 提供。
+    // timeText 传 null —— 时钟已经在 AppScaffold 那一层画了，这里再画就是两条。
+    ScreenScaffold(
+        scrollState = state,
+        modifier = modifier.then(input),
+        // 圆盘弦长算出来的安全区，交给官方的 contentPadding 参数，页面直接拿去当列表内边距
+        contentPadding = WearInsets,
+        timeText = null,
+        scrollIndicator = { if (pageActive) ScrollIndicator(state) },
+    ) { padding ->
+        content(padding)
     }
 }
 
@@ -298,76 +289,6 @@ val WearInsets: PaddingValues =
     // 原来「99 击爪 140 浏览」被圆点盖住一半。
     PaddingValues(start = 18.dp, top = 30.dp, end = 18.dp, bottom = 26.dp)
 
-/**
- * 圆盘右弧上的滚动指示器。
- *
- * 结构上它和官方 ScrollIndicator 同规格：贴圆边、只在滚动时淡入、长度固定、
- * 顺着内容进度沿弧滑动 —— 区别只是轨迹是弧而不是一根直尺。
- * 进度用「中心项序号 / 总项数」推，和表冠、手指、滚轮三种输入都一致。
- */
-@Composable
-private fun ArcScrollIndicator(state: ScalingLazyListState) {
-    val total = state.layoutInfo.totalItemsCount
-    if (total <= 1) return
-    val progress = (state.centerItemIndex.toFloat() / (total - 1).toFloat()).coerceIn(0f, 1f)
-    val p by animateFloatAsState(progress, tween(durationMillis = 160), label = "arc-pos")
-    // 只在滚动时淡入。圆屏上常驻一根弧，静止时和表盘边缘争attention，看着就「硬」
-    val alpha by animateFloatAsState(
-        if (state.isScrollInProgress) 1f else 0f,
-        tween(durationMillis = 200),
-        label = "arc-alpha",
-    )
-    if (alpha <= 0.01f) return
-    val color = MaterialTheme.colorScheme.primary
 
-    Canvas(Modifier.fillMaxSize()) {
-        val stroke = 4.dp.toPx()
-        // 圆心贴屏幕中心、半径贴屏幕圆边，弧才是「顺着表盘走」的
-        val radius = size.minDimension / 2f - stroke / 2f - 1.dp.toPx()
-        if (radius <= 0f) return@Canvas
-        val span = 96f    // 可走的总弧范围（右侧，以 3 点钟为中心）
-        // 之前 sweep 只有 26°：在 ~100dp 半径上弦高才 2.6dp，看上去就是根直棍。
-        // 拉到 42° 弦高约 7dp，才读得出是弧。
-        val sweep = 42f
-        val startAngle = -span / 2f + p * (span - sweep)
-        drawArc(
-            color = color.copy(alpha = alpha),
-            startAngle = startAngle,
-            sweepAngle = sweep,
-            useCenter = false,
-            topLeft = Offset((size.width - radius * 2f) / 2f, (size.height - radius * 2f) / 2f),
-            size = Size(radius * 2f, radius * 2f),
-            style = Stroke(width = stroke, cap = StrokeCap.Round),
-        )
-    }
-}
 
-/**
- * 页码点：取代 PagerScaffold 自带的那个。
- * 四颗 4dp 的圆点，当前页拉成 12dp 的胶囊，颜色走 MD3 的 primary / onSurfaceVariant。
- */
-@Composable
-private fun PagerDots(current: Int, count: Int, modifier: Modifier = Modifier) {
-    if (count <= 1) return
-    val active = androidx.wear.compose.material3.MaterialTheme.colorScheme.primary
-    val idle = androidx.wear.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-        .copy(alpha = 0.38f)
-    Canvas(modifier = modifier.size(width = 56.dp, height = 8.dp)) {
-        val gap = 4.dp.toPx()
-        val dot = 4.dp.toPx()
-        val pill = 12.dp.toPx()
-        val total = pill + (count - 1) * dot + (count - 1) * gap
-        var x = (size.width - total) / 2f
-        val cy = size.height / 2f
-        for (i in 0 until count) {
-            val w = if (i == current) pill else dot
-            drawRoundRect(
-                color = if (i == current) active else idle,
-                topLeft = Offset(x, cy - dot / 2f),
-                size = Size(w, dot),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(dot / 2f),
-            )
-            x += w + gap
-        }
-    }
-}
+

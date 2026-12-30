@@ -239,17 +239,16 @@ fun WearTile(
     minHeight: Dp = WearTouchMin,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(WearRadius.card)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = WearSpace.l, vertical = WearSpace.m),
-        content = content,
-    )
+    // Wear OS 7 的官方卡片：形状、色调、按下波纹、可点击语义全部来自 CardDefaults，
+    // 不再自己 background(surfaceContainer) + clickable 拼一张假卡片。
+    val m = Modifier
+        .fillMaxWidth()
+        .heightIn(min = minHeight)
+    if (onClick != null) {
+        androidx.wear.compose.material3.Card(onClick = onClick, modifier = m) { content() }
+    } else {
+        androidx.wear.compose.material3.Card(modifier = m) { content() }
+    }
 }
 
 /** 帖卡：今天和探索共用一份，改一处两页一起变 */
@@ -335,11 +334,11 @@ fun WearHint(text: String, onClick: (() -> Unit)? = null) {
  */
 @Composable
 fun WearPageTitle(text: String) {
-    // ScalingLazyColumn 的 item 本来就是居中对齐的，这里再给 padding(start=12)
-    // 等于把文字整体推右 6dp —— 一屏里就这一行不正。改成显式撑满 + 文字居中
-    Text(
+    // 官方页面标题：titleLarge + 居中。字号、行高、字距都走 MaterialTheme.typography，
+    // 不再自己挑 titleSmall，避免每页标题大小都不一样。
+    androidx.wear.compose.material3.Text(
         text,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleLarge,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
         modifier = Modifier
@@ -348,21 +347,24 @@ fun WearPageTitle(text: String) {
     )
 }
 
-/** 分组小标题：跟标题同一条竖线，靠字号和颜色分层，不加底 */
+/** 分组小标题：用官方 ListHeader，居中、加粗、垂直留白都按 Expressive 规范 */
 @Composable
 fun SectionLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
-        textAlign = TextAlign.Center,
+    androidx.wear.compose.material3.ListHeader(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = WearSpace.m),
-    )
+            .padding(top = WearSpace.xs),
+    ) {
+        androidx.wear.compose.material3.Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+        )
+    }
 }
 
-/** 通用行：一份标题 + 一份副文案，整行可点。二级页的入口、列表、设置项都用它 */
+/** 通用行：标题 + 副文案 + 右侧数字。可点击时走官方 TitleCard（列表项标准版式） */
 @Composable
 fun RowCard(
     title: String,
@@ -370,7 +372,44 @@ fun RowCard(
     trailing: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    WearTile(onClick = onClick) {
+    if (onClick != null) {
+        val titleSlot: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+            androidx.wear.compose.material3.Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val timeSlot: (@Composable () -> Unit)? = if (trailing.isNullOrBlank()) null else
+            { {
+                androidx.wear.compose.material3.Text(
+                    trailing,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            } }
+        val subSlot: (@Composable ColumnScope.() -> Unit)? = if (sub.isNullOrBlank()) null else
+            { {
+                androidx.wear.compose.material3.Text(
+                    sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } }
+        androidx.wear.compose.material3.TitleCard(
+            onClick = onClick,
+            title = titleSlot,
+            time = timeSlot,
+            subtitle = subSlot,
+        )
+        return
+    }
+
+    WearTile {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
