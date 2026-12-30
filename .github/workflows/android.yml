@@ -70,16 +70,16 @@ jobs:
       - name: Grant execute permission
         run: chmod +x ./gradlew
 
-      - name: Build debug APK
+      - name: Build APK
         env:
           VDP_APP_ID: ${{ secrets.VDP_APP_ID }}
           VDP_APP_SECRET: ${{ secrets.VDP_APP_SECRET }}
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleDebug :wear:assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk furchannel-debug.apk
-          cp wear/build/outputs/apk/debug/wear-debug.apk furchannel-wear-debug.apk
+          cp wear/build/outputs/apk/release/wear-release.apk furchannel-wear.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -87,7 +87,7 @@ jobs:
           name: FurCard-debug-apk
           path: |
             app/build/outputs/apk/debug/*.apk
-            wear/build/outputs/apk/debug/*.apk
+            wear/build/outputs/apk/release/*.apk
           retention-days: 30
 
       # 每次构建自动发一个 Release，方便直接拿公开下载直链
@@ -102,6 +102,6 @@ jobs:
             手机包名 com.lira.furchannel · 手表包名 com.lira.furchannel.wear · debug 签名
           files: |
             furchannel-debug.apk
-            furchannel-wear-debug.apk
+            furchannel-wear.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

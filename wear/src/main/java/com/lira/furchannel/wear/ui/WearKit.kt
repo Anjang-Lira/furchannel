@@ -144,18 +144,17 @@ fun WatchFrame(content: @Composable () -> Unit) {
 @Composable
 fun WearAvatar(url: String?, size: Dp) {
     val ctx = LocalContext.current
+    // 渐变底要 remember：列表滚动时每个头像都会重组，原来每帧新建一个 Brush 对象 + 两个 Color，
+    // 一屏七八个就是每帧十几次分配，回收压力直接体现在掉帧上。
+    val cs = MaterialTheme.colorScheme
+    val placeholder = remember(cs) {
+        Brush.linearGradient(listOf(cs.primaryContainer, cs.surfaceContainerHigh))
+    }
     Box(
         Modifier
             .size(size)
             .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                ),
-            ),
+            .background(placeholder),
     ) {
         val abs = absoluteMediaUrl(url)
         if (abs != null) {

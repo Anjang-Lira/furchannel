@@ -40,6 +40,7 @@ import com.lira.furchannel.wear.ui.WearRandom
 import com.lira.furchannel.wear.ui.WearSearch
 import com.lira.furchannel.wear.ui.WearSettings
 import com.lira.furchannel.wear.ui.WearSocial
+import androidx.wear.compose.foundation.hierarchicalFocusGroup
 import com.lira.furchannel.wear.ui.WearTab
 import com.lira.furchannel.wear.ui.WearTheme
 import com.lira.furchannel.wear.ui.WearToday
@@ -115,6 +116,20 @@ class WearMainActivity : ComponentActivity() {
                         androidx.compose.foundation.layout.Box(
                             androidx.compose.ui.Modifier.fillMaxSize(),
                         ) {
+                            // 一级页与二级页是焦点树里的两个兄弟分组。
+                            // hierarchicalFocusGroup 是官方用来「在几个子页面间转移
+                            // 焦点」的机制：谁 active = true，焦点就落在谁内部的
+                            // requestFocusOnHierarchyActive 上（列表的 rotary 就挂在那）。
+                            // 之前二级页是直接叠一个 Box，没有分组 —— 打开详情页时焦点
+                            // 跑到详情页，返回时那个分组整棵被移除，官方协调器只会
+                            // onFocusChanged(false)，不会把焦点还给还在的页面，
+                            // 于是「拨表冠没反应」，只能重启 App。
+                            // 现在两个分组一直都在，只切 active，焦点就能自己走回来。
+                            androidx.compose.foundation.layout.Box(
+                                androidx.compose.ui.Modifier
+                                    .fillMaxSize()
+                                    .hierarchicalFocusGroup(active = top == null),
+                            ) {
                             // 一级页：翻页入口只走 WearHomePager 自己的手势
                             WearHomePager(
                                 pagerState = homePager,
@@ -167,7 +182,13 @@ class WearMainActivity : ComponentActivity() {
                                     )
                                 }
                             }
+                            }
 
+                            androidx.compose.foundation.layout.Box(
+                                androidx.compose.ui.Modifier
+                                    .fillMaxSize()
+                                    .hierarchicalFocusGroup(active = top != null),
+                            ) {
                             if (top != null) androidx.compose.foundation.layout.Box(
                                 androidx.compose.ui.Modifier
                                     .fillMaxSize()
@@ -281,6 +302,7 @@ class WearMainActivity : ComponentActivity() {
 
                                     else -> WearCompose(onBack = pop)
                                 }
+                            }
                             }
                         }
                     }

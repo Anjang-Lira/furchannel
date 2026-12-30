@@ -29,8 +29,8 @@ android {
         // Pixel Watch 2 出厂是 Wear OS 4（API 33），下限放到 30 兼容更多表
         minSdk = 30
         targetSdk = 36
-        versionCode = 36
-        versionName = "0.9.1-wear"
+        versionCode = 37
+        versionName = "0.9.2-wear"
 
         val vdpId = System.getenv("VDP_APP_ID") ?: ""
         val vdpSecret = System.getenv("VDP_APP_SECRET") ?: ""
@@ -53,7 +53,16 @@ android {
             signingConfig = signingConfigs.getByName("stable")
         }
         release {
-            isMinifyEnabled = false
+            // 之前发的是 assembleDebug 产物：不裁剪、不压缩、还带着 ui-tooling，
+            // 42MB 的包里真正跑的逻辑可能只有十分之一。手表是 2 核 + 小内存，
+            // debug 版里 Compose 的每个 lambda 都还有额外调试开销，滚动自然发涩。
+            // 打开 R8 + 资源裁剪后：包体大幅下降，字节码内联/去虚化也一并生效。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.getByName("stable")
         }
     }
