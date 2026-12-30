@@ -1,5 +1,7 @@
 package com.lira.furchannel.wear.ui
 
+import androidx.compose.foundation.gestures.ScrollableState
+
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -26,7 +28,7 @@ import kotlin.math.abs
 private val mouseSlopDp = 4f
 
 /** 竖向拖动 -> 列表滚动。手指上滑是看下面，所以位移取反 */
-internal fun Modifier.mouseDragScrollList(state: androidx.compose.foundation.ScrollableState): Modifier =
+internal fun Modifier.mouseDragScrollList(state: androidx.compose.foundation.gestures.ScrollableState): Modifier =
     pointerInput(state) {
         val slop = mouseSlopDp.dp.toPx()
         awaitPointerEventScope {
