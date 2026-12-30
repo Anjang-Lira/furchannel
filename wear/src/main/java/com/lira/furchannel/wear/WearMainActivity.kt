@@ -192,7 +192,13 @@ class WearMainActivity : ComponentActivity() {
                             if (top != null) androidx.compose.foundation.layout.Box(
                                 androidx.compose.ui.Modifier
                                     .fillMaxSize()
-                                    .background(androidx.wear.compose.material3.MaterialTheme.colorScheme.surfaceContainer),
+                                    // 底色必须跟 AppScaffold 一致：AppScaffold 默认用的是
+                                    // colorScheme.background（一级页看到的纯黑就是它）。
+                                    // 这里原来写的是 surfaceContainer —— MD3 里它是
+                                    // 「比 surface 抬高一层的灰」，叠在纯黑上面就成了
+                                    // 一块发灰的圆，右侧 ScrollIndicator 的轨道/滑块本来是
+                                    // 按 background 的对比度配的，落到灰底上就糊在一起。
+                                    .background(androidx.wear.compose.material3.MaterialTheme.colorScheme.background),
                             ) {
                                 when (top) {
                             is Over.Post -> WearPost(
